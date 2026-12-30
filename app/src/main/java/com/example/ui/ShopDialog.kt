@@ -34,6 +34,7 @@ import com.example.viewmodel.LocalProgressState
 fun ShopDialog(
     language: AppLanguage,
     progress: LocalProgressState,
+    localMode: Boolean,
     busy: Boolean,
     privacyRequired: Boolean,
     onBuy: (StoreProduct) -> Unit,
@@ -77,6 +78,7 @@ fun ShopDialog(
             theme != null -> label("${theme.nameEn} · $THEME_GOLD_COST gold", "${theme.nameAr} · $THEME_GOLD_COST ذهب")
             confirmRefill -> label("Refill hearts for 20 gold?", "تعبئة القلوب مقابل 20 ذهب؟")
             confirmBundle -> label("Test bundle · No charge · 1 hour of unlimited hearts, 100 gold, 15 gems, and test interstitial removal.", "حزمة تجريبية بلا رسوم · ساعة قلوب غير محدودة و100 ذهب و15 جوهرة وإزالة الإعلانات التجريبية.")
+            localMode -> label("Return to the save options? Your local progress stays on this phone.", "العودة إلى خيارات الحفظ؟ يبقى تقدمك المحلي على هذا الهاتف.")
             else -> label("Sign out of your Google account?", "تسجيل الخروج من حساب Google؟")
         }
         val clear = {
@@ -183,7 +185,7 @@ fun ShopDialog(
                         Text(label("Ad privacy options", "خيارات خصوصية الإعلانات"))
                     }
                     TextButton(enabled = !busy, onClick = { confirmSignOut = true }) {
-                        Text(label("Sign out", "تسجيل الخروج"))
+                        Text(if (localMode) label("Save options", "خيارات الحفظ") else label("Sign out", "تسجيل الخروج"))
                     }
                 }
             }

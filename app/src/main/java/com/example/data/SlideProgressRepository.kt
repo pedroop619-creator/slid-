@@ -11,7 +11,7 @@ import com.example.monetization.StoreProduct
 import com.example.monetization.THEME_GOLD_COST
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.theme.BoardThemes
-import com.google.firebase.firestore.DocumentSnapshot
+import android.content.Context
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
@@ -39,19 +39,19 @@ data class SavedGame(
     val continued: Boolean = false
 )
 
-class SlideProgressRepository(private val database: FirebaseFirestore, uid: String) {
-    private val document = database.collection("slideQuestPlayers").document(uid)
+internal interface ProgressStorage {
+    fun observe(): Flow<PlayerProgress>
+    suspend fun <T> change(update: (PlayerProgress) -> Pair<PlayerProgress, T>): T
+}
 
-    fun observeProgress(): Flow<PlayerProgress> = callbackFlow {
-        val listener = document.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
-            if (error != null || snapshot == null) {
-                trySend(PlayerProgress())
-            } else {
-                trySend(snapshot.toProgress().copy(connected = !snapshot.metadata.isFromCache))
-            }
-        }
-        awaitClose { listener.remove() }
+class SlideProgressRepository private constructor(private val storage: ProgressStorage) {
+    constructor(database: FirebaseFirestore, uid: String) : this(CloudProgressStorage(database, uid))
+
+    companion object {
+        fun local(context: Context) = SlideProgressRepository(LocalProgressStorage.get(context))
     }
+
+    fun observeProgress(): Flow<PlayerProgress> = storage.observe()
 
     suspend fun updatePreferredLanguage(language: AppLanguage) {
         mutate { it.copy(settings = it.settings.copy(preferredLanguage = language.code)) to Unit }
@@ -181,16 +181,37 @@ class SlideProgressRepository(private val database: FirebaseFirestore, uid: Stri
         }
 
     private suspend fun <T> mutate(update: (PlayerProgress) -> Pair<PlayerProgress, T>): T =
+        storage.change(update)
+}
+
+private class CloudProgressStorage(private val database: FirebaseFirestore, uid: String) : ProgressStorage {
+    private val document = database.collection("slideQuestPlayers").document(uid)
+
+    override fun observe(): Flow<PlayerProgress> = callbackFlow {
+        val listener = document.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (error != null || snapshot == null) {
+                trySend(PlayerProgress())
+            } else {
+                trySend((snapshot.data ?: emptyMap()).toPlayerProgress()
+                    .copy(connected = !snapshot.metadata.isFromCache))
+            }
+        }
+        awaitClose { listener.remove() }
+    }
+
+    override suspend fun <T> change(update: (PlayerProgress) -> Pair<PlayerProgress, T>): T =
         database.runTransaction { transaction ->
-            val before = transaction.get(document).toProgress()
+            val before = (transaction.get(document).data ?: emptyMap()).toPlayerProgress()
             val (after, result) = update(before)
-            if (before != after) transaction.set(document, after.toFields())
+            if (before != after) transaction.set(
+                document, after.toProgressFields() + ("updatedAt" to FieldValue.serverTimestamp())
+            )
             result
         }.await()
 }
 
-private fun DocumentSnapshot.toProgress(): PlayerProgress {
-    val data = data ?: return PlayerProgress()
+internal fun Map<String, Any?>.toPlayerProgress(): PlayerProgress {
+    val data = this
     val records = data["levels"] as? Map<*, *> ?: emptyMap<Any, Any>()
     val levels = records.mapNotNull { (key, item) ->
         val number = (key as? String)?.toIntOrNull() ?: return@mapNotNull null
@@ -255,7 +276,7 @@ private fun Map<*, *>.toSavedGame(): SavedGame? {
     )
 }
 
-private fun PlayerProgress.toFields(): Map<String, Any?> = mapOf(
+internal fun PlayerProgress.toProgressFields(): Map<String, Any?> = mapOf(
     "language" to settings.preferredLanguage,
     "highestUnlocked" to settings.highestUnlockedLevel,
     "totalMoves" to settings.totalMovesPlayed,
@@ -285,6 +306,5 @@ private fun PlayerProgress.toFields(): Map<String, Any?> = mapOf(
             "revision" to game.revision,
             "continued" to game.continued
         )
-    },
-    "updatedAt" to FieldValue.serverTimestamp()
+    }
 )

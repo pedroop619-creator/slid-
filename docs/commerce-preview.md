@@ -1,11 +1,11 @@
 # Slide Quest commerce preview
 
-The app requires Google Sign-In and stores progression and the game wallet in Cloud Firestore. The free Spark plan is sufficient for this build within its quotas. The existing Room files are retained for reference, but the app no longer opens the Room database. Old device-only saves are not imported.
+Players choose Google Sign-In with Cloud Firestore or a local save on the current phone. The local save is written atomically to Android's no-backup folder. It is not restored after app removal, data clearing, or moving to another phone. Cloud and local progress remain separate. The previous Room save is not imported. The cloud option uses Firebase Spark within its free quotas.
 
 ## Firebase setup
 
 1. Use one Cloud Firestore database on the Spark plan and enable the Google provider in Firebase Authentication.
-2. Register the existing Android application ID from `app/build.gradle.kts`. Add SHA-1 and SHA-256 fingerprints for the signing keys used for the builds you want to test.
+2. For the debug APK, register `com.aistudio.slidequest.vkmrzp.preview`. It installs alongside the existing Android app. Add SHA-1 and SHA-256 for the certificate that signs the test APK. Set `SLIDE_DEBUG_KEYSTORE_PATH` to the debug keystore location during local builds. Never commit a keystore.
 3. Download the updated `google-services.json` into `app/` in your build environment. Confirm that the Google Services plugin generates the Web client ID for Credential Manager.
 4. Deploy the updated `firestore.rules` to that database. New cloud saves are kept under `slideQuestPlayers/{uid}`. No paid backend or Firebase Cloud Functions are used.
 5. Sign in on a physical device, complete a level, and confirm the result and balances using the same account on a second device.

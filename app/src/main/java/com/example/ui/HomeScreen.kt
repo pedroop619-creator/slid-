@@ -115,6 +115,7 @@ private fun difficultyBadgeColor(tier: DifficultyTier): Color = when (tier) {
 fun HomeScreen(
     language: AppLanguage,
     localProgress: LocalProgressState,
+    localMode: Boolean,
     selectedWorldId: Int,
     selectedTheme: BoardTheme,
     highestUnlockedLevel: Int,
@@ -194,10 +195,10 @@ fun HomeScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = if (localProgress.isLoaded) {
-                                        if (language == AppLanguage.ARABIC) "متصل بالحفظ السحابي" else "Cloud connected"
-                                    } else {
-                                        if (language == AppLanguage.ARABIC) "جارٍ الاتصال" else "Connecting"
+                                    text = when {
+                                        !localProgress.isLoaded -> if (language == AppLanguage.ARABIC) "جارٍ تحميل التقدّم" else "Loading progress"
+                                        localMode -> if (language == AppLanguage.ARABIC) "الحفظ على هذا الهاتف" else "Saved on this phone"
+                                        else -> if (language == AppLanguage.ARABIC) "متصل بالحفظ السحابي" else "Cloud connected"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MutedLavender

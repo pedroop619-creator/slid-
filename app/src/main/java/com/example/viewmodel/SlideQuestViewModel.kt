@@ -71,7 +71,8 @@ data class ActivePuzzleState(
 
 class SlideQuestViewModel(
     private val repository: SlideProgressRepository,
-    private val rewardedAdManager: RewardedAdManager
+    private val rewardedAdManager: RewardedAdManager,
+    private val localMode: Boolean
 ) : ViewModel() {
 
     private val _language = MutableStateFlow(AppLanguage.ARABIC)
@@ -395,7 +396,8 @@ class SlideQuestViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                notify("Cloud save failed. Check your connection.", "تعذّر الحفظ السحابي. تحقّق من الاتصال.")
+                if (localMode) notify("Could not save on this phone.", "تعذّر حفظ التقدّم على هذا الهاتف.")
+                else notify("Cloud save failed. Check your connection.", "تعذّر الحفظ السحابي. تحقّق من الاتصال.")
             }
         }
     }
@@ -475,7 +477,8 @@ class SlideQuestViewModel(
     private fun launchAction(requireConnection: Boolean = true, action: suspend () -> Unit) {
         if (_busy.value) return
         if (requireConnection && !_progress.value.isLoaded) {
-            notify("Reconnect to save your progress.", "أعد الاتصال لحفظ تقدّمك.")
+            if (localMode) notify("Could not load saved progress on this phone.", "تعذّر تحميل التقدّم المحفوظ على هذا الهاتف.")
+            else notify("Reconnect to save your progress.", "أعد الاتصال لحفظ تقدّمك.")
             return
         }
         _busy.value = true
@@ -485,7 +488,8 @@ class SlideQuestViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                notify("Cloud request failed. Try again.", "تعذّر الطلب السحابي. حاول مجددًا.")
+                if (localMode) notify("Local save failed. Try again.", "تعذّر الحفظ المحلي. حاول مجددًا.")
+                else notify("Cloud request failed. Try again.", "تعذّر الطلب السحابي. حاول مجددًا.")
             } finally {
                 _busy.value = false
             }

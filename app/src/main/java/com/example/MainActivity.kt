@@ -90,6 +90,8 @@ private fun AccountEntry(activity: MainActivity, ads: RewardedAdManager) {
     }
     var uid by remember(auth) { mutableStateOf(auth?.currentUser?.uid) }
     var language by remember { mutableStateOf(AppLanguage.ARABIC) }
+    var localMode by remember { mutableStateOf(false) }
+    var localConfirmation by remember { mutableStateOf(false) }
     var signingIn by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -99,7 +101,23 @@ private fun AccountEntry(activity: MainActivity, ads: RewardedAdManager) {
         onDispose { auth?.removeAuthStateListener(listener) }
     }
     val currentUid = uid
-    if (auth != null && currentUid != null && database != null) {
+    if (localMode) {
+        val owner = remember {
+            object : ViewModelStoreOwner {
+                override val viewModelStore = ViewModelStore()
+            }
+        }
+        DisposableEffect(owner) {
+            onDispose { owner.viewModelStore.clear() }
+        }
+        SlideQuestApp(
+            owner = owner,
+            repository = remember(activity) { SlideProgressRepository.local(activity) },
+            ads = ads,
+            localMode = true,
+            onSignOut = { localMode = false }
+        )
+    } else if (auth != null && currentUid != null && database != null) {
         val owner = remember(currentUid) {
             object : ViewModelStoreOwner {
                 override val viewModelStore = ViewModelStore()
@@ -112,6 +130,7 @@ private fun AccountEntry(activity: MainActivity, ads: RewardedAdManager) {
             owner = owner,
             repository = remember(currentUid, database) { SlideProgressRepository(database, currentUid) },
             ads = ads,
+            localMode = false,
             onSignOut = { auth.signOut() }
         )
     } else {
@@ -123,7 +142,7 @@ private fun AccountEntry(activity: MainActivity, ads: RewardedAdManager) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(if (arabic) "حرّك ووصّل" else "Slide Quest")
-                Text(if (arabic) "سجّل الدخول لمزامنة تقدّمك." else "Sign in to sync your progress.")
+                Text(if (arabic) "اختر طريقة حفظ تقدّمك." else "Choose how to save your progress.")
                 if (webClientId == null || auth == null) {
                     Text(if (arabic) "تحتاج هذه النسخة إلى إعداد Firebase." else "Firebase is not configured for this build.")
                 } else {
@@ -156,6 +175,36 @@ private fun AccountEntry(activity: MainActivity, ads: RewardedAdManager) {
                         Text(if (arabic) "تسجيل الدخول عبر Google" else "Sign in with Google")
                     }
                 }
+                Button(
+                    enabled = !signingIn,
+                    onClick = { localConfirmation = true }
+                ) { Text(if (arabic) "المتابعة بالحفظ المحلي" else "Continue with local save") }
+                if (localConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { localConfirmation = false },
+                        title = { Text(if (arabic) "الحفظ على هذا الهاتف فقط" else "Save on this phone only") },
+                        text = {
+                            Text(if (arabic) {
+                                "بدون تسجيل Google، يتخزّن تقدّمك على هذا الهاتف فقط. إذا بدّلت الهاتف أو حذفت التطبيق أو مسحت بياناته، سيضيع التقدّم المحلي. الحفظ المحلي لا يُنقل تلقائيًا إلى حساب Google."
+                            } else {
+                                "Without Google sign-in, your progress is saved only on this phone. Changing phones, uninstalling the app, or clearing its data will erase your local progress. Your local save is not automatically transferred to a Google account."
+                            })
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { localConfirmation = false }) {
+                                Text(if (arabic) "رجوع" else "Back")
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                localConfirmation = false
+                                localMode = true
+                            }) {
+                                Text(if (arabic) "متابعة محليًا" else "Continue locally")
+                            }
+                        }
+                    )
+                }
                 if (error) Text(if (arabic) "لم يكتمل تسجيل الدخول. حاول مجددًا." else "Sign-in did not complete. Try again.")
                 TextButton(onClick = {
                     language = if (arabic) AppLanguage.ENGLISH else AppLanguage.ARABIC
@@ -170,11 +219,12 @@ private fun SlideQuestApp(
     owner: ViewModelStoreOwner,
     repository: SlideProgressRepository,
     ads: RewardedAdManager,
+    localMode: Boolean,
     onSignOut: () -> Unit
 ) {
     val viewModel: SlideQuestViewModel = viewModel(
         viewModelStoreOwner = owner,
-        factory = viewModelFactory { initializer { SlideQuestViewModel(repository, ads) } }
+        factory = viewModelFactory { initializer { SlideQuestViewModel(repository, ads, localMode) } }
     )
     val language by viewModel.language.collectAsStateWithLifecycle()
     val screen by viewModel.screen.collectAsStateWithLifecycle()
@@ -196,6 +246,7 @@ private fun SlideQuestApp(
                 HomeScreen(
                     language = language,
                     localProgress = localProgress,
+                    localMode = localMode,
                     selectedWorldId = selectedWorldId,
                     selectedTheme = selectedTheme,
                     highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
@@ -247,6 +298,7 @@ private fun SlideQuestApp(
             ShopDialog(
                 language = language,
                 progress = localProgress,
+                localMode = localMode,
                 busy = busy || adShowing,
                 privacyRequired = privacyRequired,
                 onBuy = viewModel::buyProduct,
