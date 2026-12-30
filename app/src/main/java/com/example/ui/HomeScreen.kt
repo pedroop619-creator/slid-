@@ -121,6 +121,7 @@ fun HomeScreen(
     onSelectWorld: (Int) -> Unit,
     onOpenLevel: (Int) -> Unit,
     onOpenThemes: () -> Unit,
+    onOpenStore: () -> Unit,
     onToggleLanguage: () -> Unit
 ) {
     val strings = stringsFor(language)
@@ -193,7 +194,11 @@ fun HomeScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = strings.savedLocallyLabel,
+                                    text = if (localProgress.isLoaded) {
+                                        if (language == AppLanguage.ARABIC) "متصل بالحفظ السحابي" else "Cloud connected"
+                                    } else {
+                                        if (language == AppLanguage.ARABIC) "جارٍ الاتصال" else "Connecting"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MutedLavender
                                 )
@@ -204,6 +209,19 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Surface(
+                                onClick = onOpenStore,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("open_store"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = ElevatedCardSurface,
+                                border = BorderStroke(1.dp, RadiantGold.copy(alpha = 0.7f))
+                            ) {
+                                Text(
+                                    text = if (language == AppLanguage.ARABIC) "المتجر" else "Store",
+                                    color = RadiantGold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                                )
+                            }
                             Surface(
                                 onClick = onOpenThemes,
                                 modifier = Modifier

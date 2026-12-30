@@ -3,6 +3,7 @@ package com.example.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.SlideProgressRepository
+import com.example.data.SavedGame
 import com.example.data.local.LevelProgressEntity
 import com.example.data.local.PlayerSettingsEntity
 import com.example.engine.PuzzleBlock
@@ -10,9 +11,14 @@ import com.example.engine.PuzzleLevel
 import com.example.engine.PuzzleMove
 import com.example.engine.SlidePuzzleEngine
 import com.example.engine.SlidePuzzleLevels
-import com.example.monetization.LocalRewardedAdPreviewManager
 import com.example.monetization.RewardedAdManager
-import com.example.monetization.RewardedAdUiState
+import com.example.monetization.PlayerWallet
+import com.example.monetization.remainingMoves
+import com.example.monetization.StoreProduct
+import com.example.monetization.utcDay
+import com.example.engine.Orientation
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.theme.BoardTheme
 import com.example.ui.theme.BoardThemes
@@ -20,19 +26,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class LocalProgressState(
     val settings: PlayerSettingsEntity = PlayerSettingsEntity(),
     val levels: Map<Int, LevelProgressEntity> = emptyMap(),
-    val isLoaded: Boolean = false
+    val isLoaded: Boolean = false,
+    val wallet: PlayerWallet = PlayerWallet()
 )
 
 sealed interface AppScreen {
@@ -47,17 +52,26 @@ data class ActivePuzzleState(
     val undoStack: List<List<PuzzleBlock>> = emptyList(),
     val activeHint: PuzzleMove? = null,
     val isComputingHint: Boolean = false,
-    val freeHintAvailable: Boolean = true,
     val remainingSeconds: Int? = null,
     val isTimeExpired: Boolean = false,
     val isSolved: Boolean = false,
     val earnedStars: Int = 0,
-    val isNewBest: Boolean = false
-)
+    val isNewBest: Boolean = false,
+    val id: String = "",
+    val revision: Int = 0,
+    val firstWin: Boolean = false,
+    val doubled: Boolean = false,
+    val resultSaved: Boolean = false,
+    val continued: Boolean = false
+) {
+    val movesLeft: Int get() = remainingMoves(level.moveLimit, moves, continued)
+    val outOfMoves: Boolean get() = movesLeft == 0 && !isSolved
+    val isOver: Boolean get() = isTimeExpired || outOfMoves || isSolved
+}
 
 class SlideQuestViewModel(
     private val repository: SlideProgressRepository,
-    private val rewardedAdManager: RewardedAdManager = LocalRewardedAdPreviewManager()
+    private val rewardedAdManager: RewardedAdManager
 ) : ViewModel() {
 
     private val _language = MutableStateFlow(AppLanguage.ARABIC)
@@ -72,77 +86,127 @@ class SlideQuestViewModel(
     private val _puzzleState = MutableStateFlow(ActivePuzzleState())
     val puzzleState: StateFlow<ActivePuzzleState> = _puzzleState.asStateFlow()
 
-    private val _rewardedAdState = MutableStateFlow(RewardedAdUiState())
-    val rewardedAdState: StateFlow<RewardedAdUiState> = _rewardedAdState.asStateFlow()
-
     private val _selectedTheme = MutableStateFlow(BoardThemes.RoyalGem)
     val selectedTheme: StateFlow<BoardTheme> = _selectedTheme.asStateFlow()
 
     private val _isThemeStudioOpen = MutableStateFlow(false)
     val isThemeStudioOpen: StateFlow<Boolean> = _isThemeStudioOpen.asStateFlow()
 
-    private var hasSyncedInitialSettings = false
-    private val freeHintsUsedLevels = mutableSetOf<Int>()
-    private var timerJob: Job? = null
-    private var adCountdownJob: Job? = null
+    private val _progress = MutableStateFlow(LocalProgressState())
+    val localProgress = _progress.asStateFlow()
 
-    val localProgress: StateFlow<LocalProgressState> = combine(
-        repository.observeSettings(),
-        repository.observeLevelProgress()
-    ) { settings, levelsMap ->
-        val totalStars = levelsMap.values.sumOf { it.stars }
-        if (!hasSyncedInitialSettings) {
-            hasSyncedInitialSettings = true
-            _language.value = AppLanguage.fromCode(settings.preferredLanguage)
-            val savedTheme = BoardThemes.byId(settings.selectedThemeId)
-            _selectedTheme.value = if (savedTheme.isUnlocked(totalStars)) savedTheme else BoardThemes.RoyalGem
+    private val _busy = MutableStateFlow(false)
+    val busy = _busy.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message = _message.asStateFlow()
+
+    private var didRestore = false
+    private var timerJob: Job? = null
+    private var checkpointJob: Job? = null
+    private var resultShownWithAd = false
+
+    init {
+        viewModelScope.launch {
+            repository.observeProgress().collect { progress ->
+                if (!progress.connected) {
+                    _progress.update { it.copy(isLoaded = false) }
+                    return@collect
+                }
+                _progress.value = LocalProgressState(progress.settings, progress.levels, true, progress.wallet)
+                _language.value = AppLanguage.fromCode(progress.settings.preferredLanguage)
+                _selectedTheme.value = BoardThemes.byId(progress.settings.selectedThemeId)
+                if (!didRestore) {
+                    didRestore = true
+                    progress.activeGame?.let(::restoreGame)
+                }
+            }
         }
-        LocalProgressState(
-            settings = settings,
-            levels = levelsMap,
-            isLoaded = true
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = LocalProgressState()
-    )
+    }
 
     fun selectWorld(worldId: Int) {
         _selectedWorldId.value = worldId.coerceIn(1, SlidePuzzleLevels.worlds.size)
     }
 
-    fun openLevel(levelNumber: Int) {
-        stopTimer()
-        cancelAdFlow()
+    fun openLevel(levelNumber: Int) = openLevel(levelNumber, null)
 
+    private fun openLevel(levelNumber: Int, failedAttemptId: String?) {
+        if (levelNumber !in 1..highestUnlockedLevel(localProgress.value)) return
         val level = SlidePuzzleLevels.getLevel(levelNumber)
-        _selectedWorldId.value = level.worldId
-        _puzzleState.value = ActivePuzzleState(
+        val next = ActivePuzzleState(
             level = level,
             blocks = level.blocks,
-            moves = 0,
-            undoStack = emptyList(),
-            activeHint = null,
-            isComputingHint = false,
-            freeHintAvailable = !freeHintsUsedLevels.contains(level.number),
             remainingSeconds = level.timeLimitSeconds,
-            isTimeExpired = false,
-            isSolved = false,
-            earnedStars = 0,
-            isNewBest = false
+            id = UUID.randomUUID().toString()
         )
-        _screen.value = AppScreen.Game(level.number)
-
-        if (level.isTimed) {
-            startLevelTimer()
+        launchAction {
+            if (repository.startGame(next.toSave(), failedAttemptId)) {
+                activateGame(next)
+            } else notify("No hearts or the saved attempt changed. Check the store and try again.", "لا توجد قلوب أو تغيّرت المحاولة المحفوظة. تحقّق من المتجر وحاول مجددًا.")
         }
     }
 
-    fun exitToHome() {
+    private fun activateGame(game: ActivePuzzleState) {
         stopTimer()
-        cancelAdFlow()
-        _screen.value = AppScreen.Home
+        checkpointJob?.cancel()
+        resultShownWithAd = false
+        _selectedWorldId.value = game.level.worldId
+        _puzzleState.value = game
+        _screen.value = AppScreen.Game(game.level.number)
+        if (game.level.isTimed && !game.isOver) startLevelTimer()
+    }
+
+    private fun restoreGame(saved: SavedGame) {
+        val level = SlidePuzzleLevels.getLevel(saved.level)
+        val initial = level.blocks
+        fun board(positions: Map<String, Int>): List<PuzzleBlock> = initial.map { block ->
+            val position = positions[block.id] ?: return@map block
+            if (block.orientation == Orientation.HORIZONTAL) block.copy(col = position)
+            else block.copy(row = position)
+        }
+        val blocks = board(saved.positions)
+        val solved = SlidePuzzleEngine.isSolved(blocks)
+        activateGame(ActivePuzzleState(
+            level = level,
+            blocks = blocks,
+            moves = saved.moves,
+            undoStack = saved.undoPositions.map(::board),
+            remainingSeconds = saved.remainingSeconds,
+            isTimeExpired = saved.remainingSeconds == 0,
+            isSolved = solved,
+            earnedStars = if (solved) SlidePuzzleEngine.computeStars(saved.moves, level.parMoves) else 0,
+            id = saved.id,
+            revision = saved.revision,
+            continued = saved.continued
+        ))
+        if (solved) saveWin()
+    }
+
+    fun exitToHome() {
+        if (_busy.value || rewardedAdManager.showing.value) return
+        val current = _puzzleState.value
+        if (current.isSolved && !current.resultSaved) return
+        val leave = {
+            stopTimer()
+            _screen.value = AppScreen.Home
+        }
+        if (current.isSolved) {
+            rewardedAdManager.showBetweenLevels(current.level.number, resultShownWithAd || _progress.value.wallet.testRemoveAds, leave)
+        } else {
+            checkpointJob?.cancel()
+            launchAction {
+                repository.checkpoint(current.toSave())
+                leave()
+            }
+        }
+    }
+
+    fun advanceLevel() {
+        val current = _puzzleState.value
+        if (!current.resultSaved || _busy.value || rewardedAdManager.showing.value) return
+        rewardedAdManager.showBetweenLevels(current.level.number, resultShownWithAd || _progress.value.wallet.testRemoveAds) {
+            openLevel(current.level.number + 1)
+        }
     }
 
     private fun startLevelTimer() {
@@ -151,19 +215,23 @@ class SlideQuestViewModel(
             while (true) {
                 delay(1000L)
                 val current = _puzzleState.value
-                if (current.isSolved || current.isTimeExpired) break
-                // Pause level countdown while player is watching a Rewarded Ad or browsing 3D themes
-                if (_rewardedAdState.value.isVisible || _isThemeStudioOpen.value) continue
+                if (current.isOver) break
+                if (rewardedAdManager.showing.value || _isThemeStudioOpen.value ||
+                    !_progress.value.isLoaded || _busy.value) continue
 
                 val left = current.remainingSeconds ?: break
                 val nextLeft = (left - 1).coerceAtLeast(0)
                 _puzzleState.update { state ->
                     state.copy(
                         remainingSeconds = nextLeft,
-                        isTimeExpired = nextLeft == 0
+                        isTimeExpired = nextLeft == 0,
+                        revision = state.revision + 1
                     )
                 }
-                if (nextLeft == 0) break
+                if (nextLeft == 0) {
+                    scheduleCheckpoint()
+                    break
+                }
             }
         }
     }
@@ -175,7 +243,7 @@ class SlideQuestViewModel(
 
     fun onBlockMoved(blockId: String, targetPos: Int) {
         val current = _puzzleState.value
-        if (current.isSolved || current.isTimeExpired) return
+        if (current.isOver || _busy.value || !_progress.value.isLoaded || rewardedAdManager.showing.value) return
 
         val (updatedBlocks, move) = SlidePuzzleEngine.moveBlock(current.blocks, blockId, targetPos)
         if (move == null) return
@@ -202,109 +270,169 @@ class SlideQuestViewModel(
             activeHint = null,
             isSolved = solved,
             earnedStars = stars,
-            isNewBest = isNewBest
+            isNewBest = isNewBest,
+            revision = current.revision + 1
         )
 
-        if (solved) {
-            viewModelScope.launch {
-                repository.recordLevelCompletion(
-                    levelNumber = current.level.number,
-                    moves = newMoves,
-                    stars = stars
-                )
-            }
+        if (solved) saveWin() else {
+            if (_puzzleState.value.outOfMoves) stopTimer()
+            scheduleCheckpoint()
+        }
+    }
+
+    fun saveWin() {
+        val current = _puzzleState.value
+        if (!current.isSolved || current.resultSaved) return
+        checkpointJob?.cancel()
+        launchAction {
+            val firstWin = repository.recordLevelCompletion(current.toSave(), current.earnedStars)
+            _puzzleState.update { it.copy(firstWin = firstWin, resultSaved = true) }
         }
     }
 
     fun undoMove() {
         val current = _puzzleState.value
-        if (current.isSolved || current.isTimeExpired || current.undoStack.isEmpty()) return
-        val previousBlocks = current.undoStack.last()
-        _puzzleState.value = current.copy(
-            blocks = previousBlocks,
-            moves = (current.moves - 1).coerceAtLeast(0),
+        if (current.isOver || current.undoStack.isEmpty() || rewardedAdManager.showing.value) return
+        val next = current.copy(
+            blocks = current.undoStack.last(),
             undoStack = current.undoStack.dropLast(1),
-            activeHint = null
+            activeHint = null,
+            revision = current.revision + 1
         )
-    }
-
-    fun restartLevel() {
-        openLevel(_puzzleState.value.level.number)
-    }
-
-    /**
-     * Grants 1 free hint per level, then routes subsequent hint requests through
-     * the decoupled RewardedAdManager flow ("Watch Ad for Hint").
-     */
-    fun onHintClicked() {
-        val current = _puzzleState.value
-        if (current.isSolved || current.isTimeExpired || current.isComputingHint) return
-
-        if (current.freeHintAvailable) {
-            freeHintsUsedLevels.add(current.level.number)
-            _puzzleState.update { it.copy(freeHintAvailable = false) }
-            revealOptimalHint()
-        } else if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow()
+        launchAction {
+            if (repository.useUndoCard(next.toSave())) {
+                _puzzleState.value = next
+            }
+            else notify("No undo card available.", "لا توجد بطاقة تراجع.")
         }
     }
 
-    private fun startRewardedAdFlow() {
-        cancelAdFlow()
-        val duration = rewardedAdManager.rewardDurationSeconds.coerceAtLeast(3)
-        _rewardedAdState.value = RewardedAdUiState(
-            isVisible = true,
-            remainingSeconds = duration,
-            totalSeconds = duration,
-            canClaimReward = false
-        )
-        adCountdownJob = viewModelScope.launch {
-            var left = duration
-            while (left > 0) {
-                delay(1000L)
-                left--
-                _rewardedAdState.update {
-                    it.copy(
-                        remainingSeconds = left,
-                        canClaimReward = left == 0
-                    )
-                }
+    fun restartLevel() {
+        if (rewardedAdManager.showing.value) return
+        val current = _puzzleState.value
+        val failedId = current.id.takeIf { current.outOfMoves || current.isTimeExpired }
+        if (current.isSolved) {
+            rewardedAdManager.showBetweenLevels(current.level.number,
+                resultShownWithAd || _progress.value.wallet.testRemoveAds
+            ) { openLevel(current.level.number) }
+        } else openLevel(current.level.number, failedId)
+    }
+
+    fun continueWithGold() {
+        val current = _puzzleState.value
+        if (!current.outOfMoves || current.isTimeExpired || current.continued) return
+        val next = current.copy(continued = true, revision = current.revision + 1)
+        checkpointJob?.cancel()
+        launchAction {
+            if (repository.continueGame(next.toSave())) {
+                _puzzleState.value = next
+                if (next.level.isTimed) startLevelTimer()
+            } else notify("Continue unavailable. Check your gold and connection.", "المتابعة غير متاحة. تحقّق من رصيد الذهب والاتصال.")
+        }
+    }
+
+    fun refillHearts() {
+        launchAction {
+            if (!repository.refillHearts()) notify("Heart refill unavailable.", "تعبئة القلوب غير متاحة.")
+        }
+    }
+
+    fun activateTestBundle() {
+        if (!com.example.BuildConfig.DEBUG) return
+        launchAction { repository.grantTestBundle() }
+    }
+
+    fun onHintClicked() {
+        val board = _puzzleState.value
+        if (board.isOver || board.isComputingHint || rewardedAdManager.showing.value) return
+        if (_progress.value.wallet.availableHints(utcDay()) > 0) {
+            revealOptimalHint()
+        } else {
+            watchRewarded {
+                repository.grantHintCard()
+                notify("Hint card added. Tap Hint to use it.", "أُضيفت بطاقة تلميح. اضغط التلميح لاستخدامها.")
             }
         }
     }
 
-    fun claimRewardedAdHint() {
-        if (!_rewardedAdState.value.canClaimReward) return
-        cancelAdFlow()
-        revealOptimalHint()
+    fun doubleReward() {
+        val state = _puzzleState.value
+        if (!state.resultSaved || !state.firstWin || state.doubled) return
+        watchRewarded {
+            if (repository.grantWinAdBonus(state.level.number)) {
+                _puzzleState.update { it.copy(doubled = true) }
+            }
+        }
     }
 
-    fun dismissRewardedAd() {
-        cancelAdFlow()
+    fun watchForHintCard() {
+        watchRewarded {
+            repository.grantHintCard()
+            notify("Hint card added.", "أُضيفت بطاقة تلميح.")
+        }
     }
 
-    private fun cancelAdFlow() {
-        adCountdownJob?.cancel()
-        adCountdownJob = null
-        _rewardedAdState.value = RewardedAdUiState()
+    private fun watchRewarded(reward: suspend () -> Unit) {
+        if (_busy.value || !_progress.value.isLoaded || rewardedAdManager.showing.value) return
+        val started = rewardedAdManager.showRewarded { earned ->
+            resultShownWithAd = true
+            if (earned) {
+                launchAction(requireConnection = false) { reward() }
+            }
+        }
+        if (!started) notify("Ad unavailable. Try again later.", "الإعلان غير متاح الآن. حاول لاحقًا.")
+    }
+
+    private fun scheduleCheckpoint() {
+        checkpointJob?.cancel()
+        checkpointJob = viewModelScope.launch {
+            delay(450)
+            try {
+                val state = _puzzleState.value
+                if (!repository.checkpoint(state.toSave())) {
+                    notify("This attempt changed on another device. Reopen the level to continue.", "تغيّرت المحاولة على جهاز آخر. أعد فتح المرحلة للمتابعة.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notify("Cloud save failed. Check your connection.", "تعذّر الحفظ السحابي. تحقّق من الاتصال.")
+            }
+        }
+    }
+
+    private fun ActivePuzzleState.toSave() = SavedGame(
+        id = id,
+        level = level.number,
+        moves = moves,
+        positions = blocks.toPositions(),
+        undoPositions = undoStack.takeLast(30).map { it.toPositions() },
+        remainingSeconds = remainingSeconds,
+        revision = revision,
+        continued = continued
+    )
+
+    private fun List<PuzzleBlock>.toPositions(): Map<String, Int> = associate { block ->
+        block.id to if (block.orientation == Orientation.HORIZONTAL) block.col else block.row
     }
 
     private fun revealOptimalHint() {
         val current = _puzzleState.value
-        if (current.isSolved || current.isTimeExpired) return
-        val snapshotBlocks = current.blocks
-        _puzzleState.update { it.copy(isComputingHint = true) }
-
-        viewModelScope.launch {
-            val hintMove = withContext(Dispatchers.Default) {
-                SlidePuzzleEngine.findOptimalHint(snapshotBlocks)
-            }
-            _puzzleState.update { state ->
-                if (state.blocks == snapshotBlocks && !state.isSolved && !state.isTimeExpired) {
-                    state.copy(activeHint = hintMove, isComputingHint = false)
-                } else {
-                    state.copy(isComputingHint = false)
+        if (current.isOver || _busy.value) return
+        launchAction {
+            _puzzleState.update { it.copy(isComputingHint = true) }
+            try {
+                val hint = withContext(Dispatchers.Default) {
+                    SlidePuzzleEngine.findOptimalHint(current.blocks)
                 }
+                if (hint == null) {
+                    notify("No useful hint is available for this board.", "لا يوجد تلميح مفيد لهذه اللوحة.")
+                } else if (repository.useHintCard(utcDay())) {
+                    _puzzleState.update { it.copy(activeHint = hint) }
+                } else {
+                    notify("No hint card available.", "لا توجد بطاقة تلميح.")
+                }
+            } finally {
+                _puzzleState.update { it.copy(isComputingHint = false) }
             }
         }
     }
@@ -317,26 +445,50 @@ class SlideQuestViewModel(
         _isThemeStudioOpen.value = false
     }
 
-    fun selectTheme(theme: BoardTheme) {
-        val totalStars = localProgress.value.levels.values.sumOf { it.stars }
-        if (!theme.isUnlocked(totalStars)) return
-        hasSyncedInitialSettings = true
-        _selectedTheme.value = theme
-        viewModelScope.launch {
-            repository.updateSelectedTheme(theme.id)
+    fun selectTheme(theme: BoardTheme, purchase: Boolean = false) {
+        launchAction {
+            if (!repository.equipTheme(theme.id, purchase)) {
+                notify("Not enough gold to unlock this theme.", "الذهب غير كافٍ لفتح هذا المظهر.")
+            }
+        }
+    }
+
+    fun buyProduct(product: StoreProduct) {
+        launchAction {
+            if (!repository.purchase(product)) notify("Insufficient balance.", "الرصيد غير كافٍ.")
         }
     }
 
     fun toggleLanguage() {
-        val nextLanguage = if (_language.value == AppLanguage.ARABIC) {
-            AppLanguage.ENGLISH
-        } else {
-            AppLanguage.ARABIC
+        val next = if (_language.value == AppLanguage.ARABIC) AppLanguage.ENGLISH else AppLanguage.ARABIC
+        launchAction { repository.updatePreferredLanguage(next) }
+    }
+
+    fun dismissMessage() {
+        _message.value = null
+    }
+
+    private fun notify(en: String, ar: String) {
+        _message.value = if (_language.value == AppLanguage.ARABIC) ar else en
+    }
+
+    private fun launchAction(requireConnection: Boolean = true, action: suspend () -> Unit) {
+        if (_busy.value) return
+        if (requireConnection && !_progress.value.isLoaded) {
+            notify("Reconnect to save your progress.", "أعد الاتصال لحفظ تقدّمك.")
+            return
         }
-        hasSyncedInitialSettings = true
-        _language.value = nextLanguage
+        _busy.value = true
         viewModelScope.launch {
-            repository.updatePreferredLanguage(nextLanguage)
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notify("Cloud request failed. Try again.", "تعذّر الطلب السحابي. حاول مجددًا.")
+            } finally {
+                _busy.value = false
+            }
         }
     }
 
@@ -349,10 +501,7 @@ class SlideQuestViewModel(
     override fun onCleared() {
         super.onCleared()
         stopTimer()
-        cancelAdFlow()
+        checkpointJob?.cancel()
     }
 
-    private companion object {
-        const val STOP_TIMEOUT_MILLIS = 5000L
-    }
 }

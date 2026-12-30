@@ -15,6 +15,8 @@ android {
   defaultConfig {
     applicationId = "com.aistudio.slidequest.vkmrzp"
     minSdk = 24
+    manifestPlaceholders["adMobAppId"] = providers.gradleProperty("slideAdMobAppId")
+      .orElse("ca-app-pub-3940256099942544~3347511713").get().trim()
     targetSdk = 37
     versionCode = 1
     versionName = "1.0"
@@ -85,6 +87,9 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
+  implementation("com.google.android.gms:play-services-ads:25.6.0")
+  implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
@@ -108,11 +113,11 @@ dependencies {
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
-  // implementation(libs.firebase.firestore)
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  implementation(libs.firebase.firestore)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)

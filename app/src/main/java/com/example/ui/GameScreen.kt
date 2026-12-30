@@ -68,7 +68,12 @@ import com.example.data.local.LevelProgressEntity
 import com.example.engine.DifficultyTier
 import com.example.engine.SlidePuzzleEngine
 import com.example.engine.SlidePuzzleLevels
-import com.example.monetization.RewardedAdUiState
+import com.example.monetization.PlayerWallet
+import com.example.monetization.CONTINUE_GOLD_COST
+import com.example.monetization.CONTINUE_EXTRA_MOVES
+import com.example.monetization.utcDay
+import com.example.monetization.FIRST_WIN_GOLD
+import com.example.monetization.AD_BONUS_GOLD
 import com.example.ui.components.SlideBoardCanvas
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.GameStrings
@@ -107,7 +112,13 @@ private fun formatTimer(seconds: Int): String {
 fun GameScreen(
     language: AppLanguage,
     puzzleState: ActivePuzzleState,
-    rewardedAdState: RewardedAdUiState,
+    adShowing: Boolean,
+    busy: Boolean,
+    wallet: PlayerWallet,
+    onRetrySave: () -> Unit,
+    onDoubleReward: () -> Unit,
+    onContinueWithGold: () -> Unit,
+    onOpenStore: () -> Unit,
     boardTheme: BoardTheme,
     isThemeStudioOpen: Boolean,
     bestRecord: LevelProgressEntity?,
@@ -115,8 +126,6 @@ fun GameScreen(
     onBlockMoved: (blockId: String, targetPos: Int) -> Unit,
     onUndo: () -> Unit,
     onHint: () -> Unit,
-    onClaimAdHint: () -> Unit,
-    onDismissAd: () -> Unit,
     onRestart: () -> Unit,
     onNextLevel: () -> Unit,
     onOpenThemes: () -> Unit,
@@ -130,7 +139,9 @@ fun GameScreen(
         moves = puzzleState.moves.coerceAtLeast(1),
         parMoves = puzzleState.level.parMoves
     )
-    val boardLocked = puzzleState.isTimeExpired || rewardedAdState.isVisible || isThemeStudioOpen
+    val boardLocked = puzzleState.isOver || busy || adShowing || isThemeStudioOpen
+    val hintCards = wallet.availableHints(utcDay())
+    val arabic = language == AppLanguage.ARABIC
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -183,7 +194,8 @@ fun GameScreen(
                             )
                             StatsScoreBar(
                                 strings = strings,
-                                moves = puzzleState.moves,
+                                movesLeft = puzzleState.movesLeft,
+                                movesLeftLabel = if (arabic) "الحركات المتبقية" else "Moves left",
                                 parMoves = puzzleState.level.parMoves,
                                 bestMoves = bestRecord?.bestMoves,
                                 projectedStars = projectedStars,
@@ -197,11 +209,17 @@ fun GameScreen(
                             )
                             GameActionRow(
                                 strings = strings,
-                                canUndo = puzzleState.undoStack.isNotEmpty() && !puzzleState.isSolved && !puzzleState.isTimeExpired,
+                                canUndo = !boardLocked && puzzleState.undoStack.isNotEmpty() && wallet.undoCards > 0,
                                 isComputingHint = puzzleState.isComputingHint,
-                                freeHintAvailable = puzzleState.freeHintAvailable,
-                                isSolved = puzzleState.isSolved,
-                                isTimeExpired = puzzleState.isTimeExpired,
+                                undoLabel = if (arabic) "بطاقة تراجع ×${wallet.undoCards}" else "Undo card ×${wallet.undoCards}",
+                                hintLabel = if (hintCards > 0) {
+                                    if (arabic) "بطاقة تلميح ×$hintCards" else "Hint card ×$hintCards"
+                                } else {
+                                    if (arabic) "إعلان لبطاقة تلميح" else "Ad for hint card"
+                                },
+                                hintCards = hintCards,
+                                locked = boardLocked,
+                                canRestart = !busy && !adShowing,
                                 onUndo = onUndo,
                                 onHint = onHint,
                                 onRestart = onRestart
@@ -252,7 +270,8 @@ fun GameScreen(
                             )
                             StatsScoreBar(
                                 strings = strings,
-                                moves = puzzleState.moves,
+                                movesLeft = puzzleState.movesLeft,
+                                movesLeftLabel = if (arabic) "الحركات المتبقية" else "Moves left",
                                 parMoves = puzzleState.level.parMoves,
                                 bestMoves = bestRecord?.bestMoves,
                                 projectedStars = projectedStars,
@@ -292,11 +311,17 @@ fun GameScreen(
                             )
                             GameActionRow(
                                 strings = strings,
-                                canUndo = puzzleState.undoStack.isNotEmpty() && !puzzleState.isSolved && !puzzleState.isTimeExpired,
+                                canUndo = !boardLocked && puzzleState.undoStack.isNotEmpty() && wallet.undoCards > 0,
                                 isComputingHint = puzzleState.isComputingHint,
-                                freeHintAvailable = puzzleState.freeHintAvailable,
-                                isSolved = puzzleState.isSolved,
-                                isTimeExpired = puzzleState.isTimeExpired,
+                                undoLabel = if (arabic) "بطاقة تراجع ×${wallet.undoCards}" else "Undo card ×${wallet.undoCards}",
+                                hintLabel = if (hintCards > 0) {
+                                    if (arabic) "بطاقة تلميح ×$hintCards" else "Hint card ×$hintCards"
+                                } else {
+                                    if (arabic) "إعلان لبطاقة تلميح" else "Ad for hint card"
+                                },
+                                hintCards = hintCards,
+                                locked = boardLocked,
+                                canRestart = !busy && !adShowing,
                                 onUndo = onUndo,
                                 onHint = onHint,
                                 onRestart = onRestart
@@ -314,25 +339,29 @@ fun GameScreen(
             puzzleState = puzzleState,
             hasNextLevel = puzzleState.level.number < SlidePuzzleLevels.TOTAL_LEVELS,
             onNextLevel = onNextLevel,
+            arabic = arabic,
+            actionsEnabled = !busy && !adShowing && puzzleState.resultSaved,
+            onRetrySave = onRetrySave,
+            canRetrySave = !busy && !adShowing,
+            onDoubleReward = onDoubleReward,
             onReplay = onRestart,
             onAllLevels = onBack
         )
-    } else if (puzzleState.isTimeExpired) {
+    } else if (puzzleState.isTimeExpired || puzzleState.outOfMoves) {
         TimeUpDialog(
             strings = strings,
+            outOfMoves = puzzleState.outOfMoves,
+            arabic = arabic,
+            canRestart = !busy && !adShowing,
+            canContinue = puzzleState.outOfMoves && !puzzleState.isTimeExpired && !puzzleState.continued,
+            canAffordContinue = wallet.gold >= CONTINUE_GOLD_COST && !busy && !adShowing,
+            onContinueWithGold = onContinueWithGold,
+            onOpenStore = onOpenStore,
             onTryAgain = onRestart,
             onAllLevels = onBack
         )
     }
 
-    if (rewardedAdState.isVisible) {
-        RewardedAdDialog(
-            strings = strings,
-            adState = rewardedAdState,
-            onClaimHint = onClaimAdHint,
-            onDismiss = onDismissAd
-        )
-    }
 }
 
 @Composable
@@ -426,14 +455,15 @@ private fun GameTopHeader(
 @Composable
 private fun StatsScoreBar(
     strings: GameStrings,
-    moves: Int,
+    movesLeft: Int,
+    movesLeftLabel: String,
     parMoves: Int,
     bestMoves: Int?,
     projectedStars: Int,
     remainingSeconds: Int?,
     totalTimeLimitSeconds: Int?
 ) {
-    val isUrgent = remainingSeconds != null && remainingSeconds <= 10
+    val isUrgent = movesLeft <= 2 || (remainingSeconds != null && remainingSeconds <= 10)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -454,7 +484,7 @@ private fun StatsScoreBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MetricColumn(label = strings.movesLabel, value = moves.toString(), accent = CrispWhite)
+                MetricColumn(label = movesLeftLabel, value = movesLeft.toString(), accent = if (movesLeft <= 2) CoralFlame else CrispWhite)
                 MetricColumn(label = strings.parLabel, value = parMoves.toString(), accent = ElectricCyan)
                 MetricColumn(
                     label = strings.bestLabel,
@@ -570,9 +600,11 @@ private fun GameActionRow(
     strings: GameStrings,
     canUndo: Boolean,
     isComputingHint: Boolean,
-    freeHintAvailable: Boolean,
-    isSolved: Boolean,
-    isTimeExpired: Boolean,
+    undoLabel: String,
+    hintLabel: String,
+    hintCards: Int,
+    locked: Boolean,
+    canRestart: Boolean,
     onUndo: () -> Unit,
     onHint: () -> Unit,
     onRestart: () -> Unit
@@ -584,7 +616,7 @@ private fun GameActionRow(
     ) {
         TactileActionButton(
             icon = Icons.AutoMirrored.Filled.Undo,
-            label = strings.undoLabel,
+            label = undoLabel,
             accent = AmethystGlow,
             enabled = canUndo,
             onClick = onUndo,
@@ -593,12 +625,12 @@ private fun GameActionRow(
                 .testTag("undo_button")
         )
         TactileActionButton(
-            icon = if (freeHintAvailable) Icons.Filled.Lightbulb else Icons.Filled.OndemandVideo,
-            label = if (freeHintAvailable) strings.hintFreeLabel else strings.hintWatchAdLabel,
-            accent = if (freeHintAvailable) ElectricCyan else RadiantGold,
-            enabled = !isSolved && !isTimeExpired && !isComputingHint,
+            icon = if (hintCards > 0) Icons.Filled.Lightbulb else Icons.Filled.OndemandVideo,
+            label = hintLabel,
+            accent = if (hintCards > 0) ElectricCyan else RadiantGold,
+            enabled = !locked && !isComputingHint,
             isLoading = isComputingHint,
-            emphasized = !freeHintAvailable,
+            emphasized = hintCards == 0,
             onClick = onHint,
             modifier = Modifier
                 .weight(1.36f)
@@ -608,7 +640,7 @@ private fun GameActionRow(
             icon = Icons.Filled.Refresh,
             label = strings.restartLabel,
             accent = CoralFlame,
-            enabled = true,
+            enabled = canRestart,
             onClick = onRestart,
             modifier = Modifier
                 .weight(0.82f)
@@ -679,6 +711,13 @@ private fun TactileActionButton(
 @Composable
 private fun TimeUpDialog(
     strings: GameStrings,
+    outOfMoves: Boolean,
+    arabic: Boolean,
+    canRestart: Boolean,
+    canContinue: Boolean,
+    canAffordContinue: Boolean,
+    onContinueWithGold: () -> Unit,
+    onOpenStore: () -> Unit,
     onTryAgain: () -> Unit,
     onAllLevels: () -> Unit
 ) {
@@ -707,21 +746,37 @@ private fun TimeUpDialog(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = strings.timeUpTitle,
+                    text = if (outOfMoves) {
+                        if (arabic) "نفدت الحركات" else "Out of moves"
+                    } else strings.timeUpTitle,
                     style = MaterialTheme.typography.headlineSmall,
                     color = CrispWhite,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = strings.timeUpSubtitle,
+                    text = if (outOfMoves) {
+                        if (arabic) "حاول مرة أخرى بعدد حركات أقل." else "Try again using fewer moves."
+                    } else strings.timeUpSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedLavender,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(20.dp))
+                if (canContinue) {
+                    Button(
+                        onClick = onContinueWithGold,
+                        enabled = canAffordContinue,
+                        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("continue_for_gold")
+                    ) {
+                        Text(if (arabic) "+$CONTINUE_EXTRA_MOVES حركات · $CONTINUE_GOLD_COST ذهب"
+                            else "+$CONTINUE_EXTRA_MOVES moves · $CONTINUE_GOLD_COST gold")
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 Button(
                     onClick = onTryAgain,
+                    enabled = canRestart,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -735,7 +790,7 @@ private fun TimeUpDialog(
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = strings.tryAgainButton,
+                        text = if (arabic) "إعادة · قلب واحد" else "Restart · 1 heart",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -754,142 +809,8 @@ private fun TimeUpDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(strings.allLevelsButton, color = CrispWhite)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RewardedAdDialog(
-    strings: GameStrings,
-    adState: RewardedAdUiState,
-    onClaimHint: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val total = adState.totalSeconds.coerceAtLeast(1)
-    val progress = ((total - adState.remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f)
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("rewarded_ad_dialog"),
-            shape = RoundedCornerShape(28.dp),
-            color = DeepSpaceSurface,
-            border = BorderStroke(2.dp, RadiantGold.copy(alpha = 0.85f)),
-            tonalElevation = 12.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = RadiantGold.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, RadiantGold.copy(alpha = 0.65f))
-                ) {
-                    Text(
-                        text = strings.adBadge,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = RadiantGold,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Icon(
-                    imageVector = Icons.Filled.OndemandVideo,
-                    contentDescription = null,
-                    tint = ElectricCyan,
-                    modifier = Modifier.size(54.dp)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = strings.adDialogTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = CrispWhite,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = strings.adDialogSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedLavender,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(6.dp)),
-                    color = if (adState.canClaimReward) EmeraldMint else RadiantGold,
-                    trackColor = ElevatedCardSurface
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = if (adState.canClaimReward) {
-                        strings.adClaimHintButton
-                    } else {
-                        String.format(Locale.getDefault(), strings.adSecondsLeftFormat, adState.remainingSeconds)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (adState.canClaimReward) EmeraldMint else RadiantGold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Button(
-                    onClick = onClaimHint,
-                    enabled = adState.canClaimReward,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("claim_ad_hint_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldMint,
-                        contentColor = Color(0xFF042619),
-                        disabledContainerColor = ElevatedCardSurface,
-                        disabledContentColor = MutedLavender.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Icon(Icons.Filled.Lightbulb, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = strings.adClaimHintButton,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("cancel_ad_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, SubtleOutline)
-                ) {
-                    Text(strings.adCancelButton, color = MutedLavender)
+                androidx.compose.material3.TextButton(onClick = onOpenStore, enabled = canRestart) {
+                    Text(if (arabic) "المتجر" else "Store")
                 }
             }
         }
@@ -902,6 +823,11 @@ private fun VictoryDialog(
     puzzleState: ActivePuzzleState,
     hasNextLevel: Boolean,
     onNextLevel: () -> Unit,
+    arabic: Boolean,
+    actionsEnabled: Boolean,
+    onRetrySave: () -> Unit,
+    canRetrySave: Boolean,
+    onDoubleReward: () -> Unit,
     onReplay: () -> Unit,
     onAllLevels: () -> Unit
 ) {
@@ -1036,9 +962,32 @@ private fun VictoryDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
+                if (!puzzleState.resultSaved) {
+                    OutlinedButton(
+                        onClick = onRetrySave,
+                        enabled = canRetrySave,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (arabic) "إعادة محاولة الحفظ" else "Retry saving result")
+                    }
+                } else if (puzzleState.firstWin) {
+                    val gold = FIRST_WIN_GOLD + if (puzzleState.doubled) AD_BONUS_GOLD else 0
+                    Text(if (arabic) "+$gold ذهب" else "+$gold gold", color = RadiantGold)
+                    if (!puzzleState.doubled) {
+                        OutlinedButton(
+                            onClick = onDoubleReward,
+                            enabled = actionsEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (arabic) "شاهد إعلان اختبار لمضاعفة الذهب" else "Test ad · Double gold")
+                        }
+                    }
+                }
+
                 if (hasNextLevel) {
                     Button(
                         onClick = onNextLevel,
+                        enabled = actionsEnabled,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
@@ -1070,6 +1019,7 @@ private fun VictoryDialog(
                 ) {
                     OutlinedButton(
                         onClick = onReplay,
+                        enabled = actionsEnabled,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -1083,6 +1033,7 @@ private fun VictoryDialog(
                     }
                     OutlinedButton(
                         onClick = onAllLevels,
+                        enabled = actionsEnabled,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)

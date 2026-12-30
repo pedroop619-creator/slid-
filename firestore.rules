@@ -178,5 +178,47 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(levelId);
       }
     }
+    function slideQuestGame(game) {
+      return game == null || (game is map &&
+        game.keys().hasOnly(['id', 'level', 'moves', 'positions', 'undoPositions', 'seconds', 'revision', 'continued']) &&
+        game.id is string && game.id.size() <= 64 &&
+        game.level is int && game.level >= 1 && game.level <= 300 &&
+        game.moves is int && game.moves >= 0 && game.moves <= 999 &&
+        game.positions is map && game.positions.size() <= 36 &&
+        game.undoPositions is list && game.undoPositions.size() <= 30 &&
+        (game.seconds == null || (game.seconds is int && game.seconds >= 0 && game.seconds <= 3600)) &&
+        game.revision is int && game.revision >= 0 && game.continued is bool);
+    }
+
+    function validSlideQuestProgress(d) {
+      return d.keys().hasOnly(['language', 'highestUnlocked', 'totalMoves', 'selectedTheme',
+        'gold', 'gems', 'undoCards', 'hintCards', 'freeHintDay', 'doubledLevels', 'ownedThemes',
+        'hearts', 'heartAnchor', 'unlimitedUntil', 'testRemoveAds', 'levels', 'activeGame', 'updatedAt']) &&
+        d.language in ['ar', 'en'] &&
+        d.highestUnlocked is int && d.highestUnlocked >= 1 && d.highestUnlocked <= 300 &&
+        d.totalMoves is int && d.totalMoves >= 0 && d.totalMoves <= 100000000 &&
+        d.selectedTheme is string && d.selectedTheme.size() <= 64 &&
+        d.gold is int && d.gold >= 0 && d.gold <= 1000000 &&
+        d.gems is int && d.gems >= 0 && d.gems <= 1000000 &&
+        d.undoCards is int && d.undoCards >= 0 && d.undoCards <= 100000 &&
+        d.hintCards is int && d.hintCards >= 0 && d.hintCards <= 100000 &&
+        d.freeHintDay is int && d.freeHintDay >= -1 &&
+        d.doubledLevels is list && d.doubledLevels.size() <= 300 &&
+        d.ownedThemes is list && d.ownedThemes.size() <= 100 &&
+        d.hearts is int && d.hearts >= 0 && d.hearts <= 3 &&
+        d.heartAnchor is int && d.heartAnchor >= 0 &&
+        d.unlimitedUntil is int && d.unlimitedUntil >= 0 &&
+        d.testRemoveAds is bool &&
+        d.levels is map && d.levels.size() <= 300 &&
+        slideQuestGame(d.activeGame) &&
+        d.updatedAt == request.time;
+    }
+
+    // Account-scoped progress for the cloud build. Its store is closed to real-money transactions.
+    match /slideQuestPlayers/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && validSlideQuestProgress(request.resource.data);
+    }
+
   }
 }

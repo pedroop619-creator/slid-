@@ -57,6 +57,7 @@ class PuzzleLevel(
     blocksProvider: () -> List<PuzzleBlock>
 ) {
     val blocks: List<PuzzleBlock> by lazy(LazyThreadSafetyMode.PUBLICATION, blocksProvider)
+    val moveLimit: Int get() = parMoves + maxOf(3, (parMoves + 3) / 4)
     val isTimed: Boolean get() = timeLimitSeconds != null && timeLimitSeconds > 0
 
     override fun equals(other: Any?): Boolean {
