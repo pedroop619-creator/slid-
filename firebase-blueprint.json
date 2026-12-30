@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Stores a player's Slide Quest profile preferences and aggregate progress summary.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document path."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["ar", "en"],
+          "description": "Selected UI language (ar for Arabic RTL, en for English LTR)."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total stars earned across all completed levels."
+        },
+        "completedLevelsCount": {
+          "type": "integer",
+          "description": "Count of distinct levels completed."
+        },
+        "highestUnlockedLevel": {
+          "type": "integer",
+          "description": "Highest level number unlocked by the player (1 to 24)."
+        },
+        "totalMovesPlayed": {
+          "type": "integer",
+          "description": "Cumulative moves executed across solved puzzles."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredLanguage",
+        "totalStars",
+        "completedLevelsCount",
+        "highestUnlockedLevel",
+        "totalMovesPlayed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LevelProgress": {
+      "title": "LevelProgress",
+      "description": "Best score, stars earned, and solve count for a single Slide Quest puzzle level.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this level record."
+        },
+        "levelNumber": {
+          "type": "integer",
+          "description": "1-based puzzle level number (1 to 24)."
+        },
+        "bestMoves": {
+          "type": "integer",
+          "description": "Lowest move count achieved to solve this level."
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Best star rating achieved for this level (1 to 3)."
+        },
+        "solveCount": {
+          "type": "integer",
+          "description": "Number of times the player has completed this level."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when first completed (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "levelNumber",
+        "bestMoves",
+        "stars",
+        "solveCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user game profile and aggregate progress."
+    },
+    "/users/{userId}/levelProgress/{levelId}": {
+      "schema": {
+        "$ref": "#/entities/LevelProgress"
+      },
+      "description": "Per-level best moves and star progress for a user."
+    }
+  }
+}

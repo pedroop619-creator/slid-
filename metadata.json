@@ -1,0 +1,6 @@
+{
+  "name": "Slide Quest",
+  "description": "Vibrant multi-level sliding block puzzle game with Arabic and English support and offline local progress saving.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
