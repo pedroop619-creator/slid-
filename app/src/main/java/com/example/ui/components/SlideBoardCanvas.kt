@@ -36,14 +36,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +64,9 @@ import com.example.engine.SlideBounds
 import com.example.engine.SlidePuzzleEngine
 import com.example.ui.theme.BoardTheme
 import com.example.ui.theme.BoardThemes
+import com.example.ui.theme.EmeraldMint
+import com.example.ui.theme.EmeraldMintDark
+import com.example.ui.theme.EmeraldMintLight
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -173,29 +179,36 @@ fun SlideBoardCanvas(
                         )
                         .size(width = framePadding + exitTabWidth + 4.dp, height = cellSizeDp)
                         .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
-                        .drawBehind {
-                            val pulse = pulseAlphaState.value
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        boardTheme.exitTunnelDark,
-                                        boardTheme.exitAccent.copy(alpha = 0.42f * pulse + 0.18f),
-                                        boardTheme.exitTunnelDark
-                                    )
+                        .drawWithCache {
+                            val rail = Path().apply {
+                                moveTo(8.dp.toPx(), 4.dp.toPx())
+                                lineTo(size.width - 5.dp.toPx(), 4.dp.toPx())
+                                lineTo(size.width - 5.dp.toPx(), size.height - 4.dp.toPx())
+                                lineTo(8.dp.toPx(), size.height - 4.dp.toPx())
+                            }
+                            val rim = Stroke(
+                                width = 4.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                            val tunnel = Brush.verticalGradient(
+                                listOf(Color(0xFF063D2C), EmeraldMintDark.copy(alpha = 0.28f), Color(0xFF063D2C))
+                            )
+                            onDrawBehind {
+                                drawRect(brush = tunnel)
+                                drawPath(
+                                    path = rail,
+                                    color = EmeraldMint.copy(alpha = 0.72f + 0.28f * pulseAlphaState.value),
+                                    style = rim
                                 )
-                            )
-                            drawRoundRect(
-                                color = boardTheme.exitAccentLight.copy(alpha = 0.85f * pulse),
-                                cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
-                                style = Stroke(width = 1.8.dp.toPx())
-                            )
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = exitLabel,
-                        tint = boardTheme.exitAccentLight,
+                        tint = EmeraldMintLight,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -241,8 +254,8 @@ fun SlideBoardCanvas(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    boardTheme.exitAccent.copy(alpha = 0.12f),
-                                    boardTheme.exitAccent.copy(alpha = 0.28f)
+                                    EmeraldMint.copy(alpha = 0.12f),
+                                    EmeraldMint.copy(alpha = 0.28f)
                                 )
                             ),
                             topLeft = Offset(0f, cellH * SlidePuzzleEngine.EXIT_ROW),
@@ -280,7 +293,7 @@ fun SlideBoardCanvas(
                                 )
                                 drawRoundRect(
                                     color = if (isExitRow) {
-                                        boardTheme.exitAccent.copy(alpha = 0.28f)
+                                        EmeraldMint.copy(alpha = 0.28f)
                                     } else {
                                         boardTheme.socketRimNormal.copy(alpha = 0.36f)
                                     },

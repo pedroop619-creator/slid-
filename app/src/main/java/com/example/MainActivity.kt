@@ -159,7 +159,6 @@ private fun SlideQuestApp() {
                 if (splashActive) {
                     AnimatedSplashScreen(
                         language = language,
-                        theme = selectedTheme,
                         onFinished = { showSplash = false }
                     )
                 } else {

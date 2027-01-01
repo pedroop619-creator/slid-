@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1E1B4B" />
+            <corners android:radius="15dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/slide_quest_mark" />
+</layer-list>

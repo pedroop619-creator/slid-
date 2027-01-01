@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,10 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.PlayerSettingsEntity
 import com.example.engine.SlidePuzzleLevels
@@ -117,12 +113,6 @@ fun HomeScreen(
     }
     val piggyCoins = localProgress.settings.piggyBankCoins.coerceIn(0, PlayerSettingsEntity.PIGGY_BANK_CAPACITY)
     val piggyFull = piggyCoins >= PlayerSettingsEntity.PIGGY_BANK_CAPACITY
-
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_cartoon_lobby_3d_1798820484407)
-    } else {
-        null
-    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -357,83 +347,53 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. Centerpiece 3D Cartoon Island Hero Showcase (NO levels or worlds shown here!)
                 Card3D(
                     topColor = Color(0xFF2D276E),
-                    bottomColor = Color(0xFF171442),
+                    bottomColor = NightIndigoBg,
                     lipColor = Color(0xFF0A0824),
-                    borderColor = RadiantGold.copy(alpha = 0.85f),
+                    borderColor = Color(0xFF555098),
                     cornerRadius = 28.dp,
-                    lipHeight = 7.dp,
-                    borderWidth = 2.dp,
+                    lipHeight = 6.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 10f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.slide_quest_mark),
+                            contentDescription = null,
+                            modifier = Modifier.size(120.dp, 78.dp)
+                        )
+                        Text(
+                            text = strings.appTitle,
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = CrispWhite,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = strings.appTagline,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedLavender,
+                            textAlign = TextAlign.Center
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            AsyncImage(
-                                model = R.drawable.img_cartoon_lobby_3d_1798820484407,
-                                contentDescription = strings.heroBannerDescription,
-                                placeholder = previewPainter,
-                                error = previewPainter,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                            LobbyStatBadge(
+                                icon = Icons.Filled.Star,
+                                tint = RadiantGold,
+                                text = "$totalStars / ${SlidePuzzleLevels.MAX_TOTAL_STARS}"
                             )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0f to Color.Transparent,
-                                            0.55f to Color.Transparent,
-                                            1f to Color(0xE8131036)
-                                        )
-                                    )
+                            LobbyStatBadge(
+                                icon = Icons.Filled.EmojiEvents,
+                                tint = ElectricCyan,
+                                text = "$completedCount / ${SlidePuzzleLevels.TOTAL_LEVELS}"
                             )
-
-                            // Top Floating Stats Pills
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                LobbyStatBadge(
-                                    icon = Icons.Filled.Star,
-                                    tint = RadiantGold,
-                                    text = "$totalStars / ${SlidePuzzleLevels.MAX_TOTAL_STARS}"
-                                )
-                                LobbyStatBadge(
-                                    icon = Icons.Filled.EmojiEvents,
-                                    tint = ElectricCyan,
-                                    text = "$completedCount / ${SlidePuzzleLevels.TOTAL_LEVELS}"
-                                )
-                            }
-
-                            // Bottom Tagline over gradient
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = strings.worldsHeader,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = RadiantGold,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = strings.appTagline,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = CrispWhite.copy(alpha = 0.92f),
-                                    textAlign = TextAlign.Center
-                                )
-                            }
                         }
                     }
                 }
@@ -451,10 +411,11 @@ fun HomeScreen(
                     lipHeight = 7.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(68.dp)
+                        .heightIn(min = 68.dp)
                         .testTag("home_play_button")
                 ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -468,7 +429,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Filled.PlayArrow,
                                 contentDescription = null,
-                                tint = Color(0xFF032616),
+                                tint = NightIndigoBg,
                                 modifier = Modifier.size(30.dp)
                             )
                         }
@@ -476,13 +437,13 @@ fun HomeScreen(
                             Text(
                                 text = strings.playNowButton,
                                 style = MaterialTheme.typography.headlineSmall,
-                                color = Color(0xFF032616),
+                                color = NightIndigoBg,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = "${strings.continuePlaying} $highestUnlockedLevel",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF053620),
+                                color = NightIndigoBg,
                                 fontWeight = FontWeight.Bold
                             )
                         }
