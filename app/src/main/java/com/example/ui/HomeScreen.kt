@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -218,6 +219,111 @@ fun HomeScreen(
                     }
                 }
 
+                Card3D(
+                    topColor = Color(0xFF2D276E),
+                    bottomColor = NightIndigoBg,
+                    lipColor = Color(0xFF0A0824),
+                    borderColor = Color(0xFF555098),
+                    cornerRadius = 28.dp,
+                    lipHeight = 6.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.slide_gate_island),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().height(164.dp)
+                        )
+                        Text(
+                            text = strings.appTitle,
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = RadiantGold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        Text(
+                            text = strings.appTagline,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedLavender,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LobbyStatBadge(
+                                icon = Icons.Filled.Star,
+                                tint = RadiantGold,
+                                text = "$totalStars / ${SlidePuzzleLevels.MAX_TOTAL_STARS}"
+                            )
+                            LobbyStatBadge(
+                                icon = Icons.Filled.EmojiEvents,
+                                tint = ElectricCyan,
+                                text = "$completedCount / ${SlidePuzzleLevels.TOTAL_LEVELS}"
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // 5. Giant Tactile 3D "PLAY NOW" Primary CTA (#00E676 — Opens Worlds & Levels Screen!)
+                Button3D(
+                    topColor = Color(0xFF54FF9E),
+                    bottomColor = EmeraldMint,
+                    lipColor = Color(0xFF008542),
+                    borderColor = Color(0xFFB8FFDA),
+                    onClick = onPlayClick,
+                    cornerRadius = 24.dp,
+                    lipHeight = 7.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 68.dp)
+                        .testTag("home_play_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF05331E).copy(alpha = 0.25f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = NightIndigoBg,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text(
+                                text = strings.playNowButton,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = NightIndigoBg,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "${strings.continuePlaying} $highestUnlockedLevel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NightIndigoBg,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 // 3. Retention & Rewards 3D Quick Ribbon: Daily Wheel + Piggy Bank + $0.99 Starter Deal
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -343,109 +449,6 @@ fun HomeScreen(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
-                        }
-                    }
-                }
-
-                Card3D(
-                    topColor = Color(0xFF2D276E),
-                    bottomColor = NightIndigoBg,
-                    lipColor = Color(0xFF0A0824),
-                    borderColor = Color(0xFF555098),
-                    cornerRadius = 28.dp,
-                    lipHeight = 6.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.slide_quest_mark),
-                            contentDescription = null,
-                            modifier = Modifier.size(120.dp, 78.dp)
-                        )
-                        Text(
-                            text = strings.appTitle,
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = CrispWhite,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = strings.appTagline,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedLavender,
-                            textAlign = TextAlign.Center
-                        )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            LobbyStatBadge(
-                                icon = Icons.Filled.Star,
-                                tint = RadiantGold,
-                                text = "$totalStars / ${SlidePuzzleLevels.MAX_TOTAL_STARS}"
-                            )
-                            LobbyStatBadge(
-                                icon = Icons.Filled.EmojiEvents,
-                                tint = ElectricCyan,
-                                text = "$completedCount / ${SlidePuzzleLevels.TOTAL_LEVELS}"
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // 5. Giant Tactile 3D "PLAY NOW" Primary CTA (#00E676 — Opens Worlds & Levels Screen!)
-                Button3D(
-                    topColor = Color(0xFF54FF9E),
-                    bottomColor = EmeraldMint,
-                    lipColor = Color(0xFF008542),
-                    borderColor = Color(0xFFB8FFDA),
-                    onClick = onPlayClick,
-                    cornerRadius = 24.dp,
-                    lipHeight = 7.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .testTag("home_play_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF05331E).copy(alpha = 0.25f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                tint = NightIndigoBg,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = strings.playNowButton,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = NightIndigoBg,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = "${strings.continuePlaying} $highestUnlockedLevel",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NightIndigoBg,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 }

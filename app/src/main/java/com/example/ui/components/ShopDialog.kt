@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +58,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.PlayerSettingsEntity
 import com.example.engine.Orientation
@@ -179,7 +178,7 @@ fun ShopDialog(
                             Text(
                                 text = strings.shopTitle,
                                 style = MaterialTheme.typography.titleLarge,
-                                color = RadiantGold,
+                                color = CrispWhite,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -246,11 +245,6 @@ fun ShopDialog(
                     ShopTab3DButton(
                         label = strings.shopTabBundles,
                         selected = shopState.activeTab == ShopTab.BUNDLES,
-                        topSelected = Color(0xFFFFEA85),
-                        bottomSelected = Color(0xFFE08B00),
-                        lipSelected = Color(0xFF7D4900),
-                        borderSelected = Color(0xFFFFF6CC),
-                        selectedTextColor = Color(0xFF2B1C00),
                         onClick = { onSelectTab(ShopTab.BUNDLES) },
                         modifier = Modifier
                             .weight(1f)
@@ -259,11 +253,6 @@ fun ShopDialog(
                     ShopTab3DButton(
                         label = strings.shopTabItems,
                         selected = shopState.activeTab == ShopTab.ITEMS,
-                        topSelected = Color(0xFFFF5C8A),
-                        bottomSelected = Color(0xFFC81D52),
-                        lipSelected = Color(0xFF6E0B2A),
-                        borderSelected = Color(0xFFFFB0C8),
-                        selectedTextColor = CrispWhite,
                         onClick = { onSelectTab(ShopTab.ITEMS) },
                         modifier = Modifier
                             .weight(1f)
@@ -272,11 +261,6 @@ fun ShopDialog(
                     ShopTab3DButton(
                         label = strings.shopTabThemes,
                         selected = shopState.activeTab == ShopTab.THEMES,
-                        topSelected = Color(0xFF39E3FF),
-                        bottomSelected = Color(0xFF0087BF),
-                        lipSelected = Color(0xFF00486E),
-                        borderSelected = Color(0xFFA8F4FF),
-                        selectedTextColor = CrispWhite,
                         onClick = { onSelectTab(ShopTab.THEMES) },
                         modifier = Modifier
                             .weight(1f)
@@ -789,12 +773,6 @@ private fun UsdBundle3DCard(
 
 @Composable
 private fun Shop3DHeroBanner(strings: GameStrings) {
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_shop_3d_banner_1798817612327)
-    } else {
-        null
-    }
-
     Card3D(
         topColor = Color(0xFF28215E),
         bottomColor = Color(0xFF151238),
@@ -804,15 +782,13 @@ private fun Shop3DHeroBanner(strings: GameStrings) {
         lipHeight = 5.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(118.dp)
+            .height(146.dp)
             .testTag("shop_3d_hero_banner")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = R.drawable.img_shop_3d_banner_1798817612327,
+            Image(
+                painter = painterResource(R.drawable.slide_shop_hoard),
                 contentDescription = strings.shopHeroBadge,
-                placeholder = previewPainter,
-                error = previewPainter,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -990,19 +966,14 @@ private fun WalletChip3D(
 private fun ShopTab3DButton(
     label: String,
     selected: Boolean,
-    topSelected: Color,
-    bottomSelected: Color,
-    lipSelected: Color,
-    borderSelected: Color,
-    selectedTextColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Button3D(
-        topColor = if (selected) topSelected else Color(0xFF262354),
-        bottomColor = if (selected) bottomSelected else Color(0xFF19163B),
-        lipColor = if (selected) lipSelected else Color(0xFF0E0C24),
-        borderColor = if (selected) borderSelected else SubtleOutline,
+        topColor = if (selected) Color(0xFF54FF9E) else Color(0xFF262354),
+        bottomColor = if (selected) EmeraldMint else Color(0xFF19163B),
+        lipColor = if (selected) Color(0xFF008542) else Color(0xFF0E0C24),
+        borderColor = if (selected) Color(0xFFB8FFDA) else SubtleOutline,
         onClick = onClick,
         cornerRadius = 15.dp,
         lipHeight = if (selected) 5.dp else 3.dp,
@@ -1011,7 +982,7 @@ private fun ShopTab3DButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) selectedTextColor else MutedLavender,
+            color = if (selected) NightIndigoBg else MutedLavender,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

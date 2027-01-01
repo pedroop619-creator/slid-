@@ -208,6 +208,17 @@ fun DrawScope.drawSculpted3DBlock(
     val cy = topLeftY + deckH / 2f
 
     if (isHero) {
+        val gemRadius = minOf(deckW, deckH) * 0.13f
+        val gemCenter = Offset(topLeftX + deckW * 0.30f, cy)
+        val cut = Path().apply {
+            moveTo(gemCenter.x, gemCenter.y - gemRadius)
+            lineTo(gemCenter.x + gemRadius, gemCenter.y)
+            lineTo(gemCenter.x, gemCenter.y + gemRadius)
+            lineTo(gemCenter.x - gemRadius, gemCenter.y)
+            close()
+        }
+        drawPath(cut, Brush.linearGradient(listOf(Color(0xFFAAFFD6), Color(0xFF00995A))))
+        drawPath(cut, palette.deepShadow, style = Stroke(width = 1.dp.toPx()))
         drawHeroChevron(
             palette = palette,
             center = Offset(topLeftX + deckW * 0.70f, cy),

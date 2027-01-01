@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -109,8 +112,14 @@ fun FloatingWorldDioramaCard(
             .testTag("world_diorama_portal_card")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Procedural 3D Floating Islands + Wooden Bridge + Glowing Light Gate Portal
-            Canvas(
+            if (world.id == 1) {
+                Image(
+                    painter = painterResource(com.example.R.drawable.slide_gate_island),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .offset(y = floatOffset.dp)

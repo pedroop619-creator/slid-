@@ -5,6 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,7 +32,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Palette
@@ -54,6 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +95,7 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedCardSurface
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.MutedLavender
+import com.example.ui.theme.NightIndigoBg
 import com.example.ui.theme.RadiantGold
 import com.example.ui.theme.SubtleOutline
 import com.example.ui.theme.SunsetTangerine
@@ -153,7 +158,7 @@ fun GameScreen(
             // Dynamic Per-World 3D Cartoon Backdrop behind the 3D puzzle board!
             CartoonWorldBackdrop(
                 worldId = puzzleState.level.worldId,
-                scrimAlpha = 0.28f,
+                scrimAlpha = 0.48f,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -769,7 +774,7 @@ private fun TimeUpDialog(
             topColor = Color(0xFF28205A),
             bottomColor = DeepSpaceSurface,
             lipColor = Color(0xFF0A081E),
-            borderColor = CoralFlame.copy(alpha = 0.85f),
+            borderColor = ElectricCyan.copy(alpha = 0.60f),
             cornerRadius = 28.dp,
             lipHeight = 6.dp,
             borderWidth = 2.dp,
@@ -778,14 +783,13 @@ private fun TimeUpDialog(
                 .testTag("time_up_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    imageVector = Icons.Filled.HourglassEmpty,
+                Image(
+                    painter = painterResource(R.drawable.slide_hourglass),
                     contentDescription = null,
-                    tint = CoralFlame,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(64.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -896,9 +900,9 @@ private fun TimeUpDialog(
                 Spacer(modifier = Modifier.height(9.dp))
 
                 Button3D(
-                    topColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFFFF6B7A) else Color(0xFFFFE578),
-                    bottomColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFFD92B4B) else Color(0xFFFFAD1A),
-                    lipColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFF7D1128) else Color(0xFF995A00),
+                    topColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFF54FF9E) else Color(0xFFFFE578),
+                    bottomColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) EmeraldMint else Color(0xFFFFAD1A),
+                    lipColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFF008542) else Color(0xFF995A00),
                     borderColor = CrispWhite.copy(alpha = 0.6f),
                     onClick = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) onTryAgain else onOpenShop,
                     modifier = Modifier
@@ -909,7 +913,7 @@ private fun TimeUpDialog(
                     Text(
                         text = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) strings.tryAgainButton else strings.openShopButton,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) CrispWhite else Color(0xFF2B1C00),
+                        color = NightIndigoBg,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -960,7 +964,7 @@ private fun VictoryDialog(
                 .testTag("victory_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (!hasNextLevel) {
@@ -979,12 +983,21 @@ private fun VictoryDialog(
                 ) {
                     for (i in 1..3) {
                         val earned = i <= puzzleState.earnedStars
-                        Icon(
-                            imageVector = if (earned) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                            contentDescription = null,
-                            tint = if (earned) RadiantGold else MutedLavender.copy(alpha = 0.35f),
-                            modifier = Modifier.size(if (i == 2) 48.dp else 36.dp)
-                        )
+                        val size = if (i == 2) 58.dp else 46.dp
+                        if (earned) {
+                            Image(
+                                painter = painterResource(R.drawable.slide_victory_star),
+                                contentDescription = null,
+                                modifier = Modifier.size(size)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.StarOutline,
+                                contentDescription = null,
+                                tint = MutedLavender.copy(alpha = 0.45f),
+                                modifier = Modifier.size(size)
+                            )
+                        }
                     }
                 }
 
@@ -1149,10 +1162,10 @@ private fun VictoryDialog(
 
                 if (hasNextLevel) {
                     Button3D(
-                        topColor = Color(0xFFFFE578),
-                        bottomColor = Color(0xFFFFAD1A),
-                        lipColor = Color(0xFF995A00),
-                        borderColor = Color(0xFFFFF5C2),
+                        topColor = Color(0xFF54FF9E),
+                        bottomColor = EmeraldMint,
+                        lipColor = Color(0xFF008542),
+                        borderColor = Color(0xFFB8FFDA),
                         onClick = onNextLevel,
                         modifier = Modifier
                             .fillMaxWidth()

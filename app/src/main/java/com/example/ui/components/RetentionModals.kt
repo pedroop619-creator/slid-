@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
@@ -51,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.PlayerSettingsEntity
 import com.example.monetization.ShopCatalog
+import com.example.monetization.WheelRewardType
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.GameStrings
 import com.example.ui.theme.AmethystGlow
@@ -60,12 +64,15 @@ import com.example.ui.theme.DeepSpaceSurface
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.MutedLavender
+import com.example.ui.theme.NightIndigoBg
 import com.example.ui.theme.RadiantGold
 import com.example.ui.theme.SubtleOutline
 import com.example.ui.theme.SunsetTangerine
 import com.example.viewmodel.DailyWheelUiState
 import com.example.viewmodel.MilestoneChestUiState
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * 3D Golden Piggy Bank dialog: banks a bonus copy of every level win up to 400 coins,
@@ -299,11 +306,11 @@ fun DailyLuckyWheelDialog(
                 .testTag("daily_lucky_wheel_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Win Streak Header Badge (matching Reference Board 1)
+                // Win streak and daily prizes
                 val streakBonus = ShopCatalog.computeWinStreakBonus(winStreak)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -437,6 +444,31 @@ fun DailyLuckyWheelDialog(
                         )
                     }
 
+                    segments.forEachIndexed { index, segment ->
+                        val position = Modifier.size(28.dp).graphicsLayer {
+                            val radians = Math.toRadians(
+                                (animatedRotation - 90f + (index + 0.5f) * segmentAngle).toDouble()
+                            )
+                            val orbit = 63.dp.toPx()
+                            translationX = orbit * cos(radians).toFloat()
+                            translationY = orbit * sin(radians).toFloat()
+                        }
+                        when (segment.reward) {
+                            WheelRewardType.COINS_25, WheelRewardType.COINS_50,
+                            WheelRewardType.COINS_100, WheelRewardType.COINS_150 -> Icon3DCoin(position)
+                            WheelRewardType.HINT_1 -> Icon3DHintCrystal(position)
+                            WheelRewardType.EXTRA_TIME_1 -> Icon3DChronoCube(position)
+                            WheelRewardType.HEART_1 -> Icon3DHeart(filled = true, modifier = position)
+                            WheelRewardType.UNLIMITED_10M -> Text(
+                                text = "∞",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = CrispWhite,
+                                textAlign = TextAlign.Center,
+                                modifier = position
+                            )
+                        }
+                    }
+
                     // Fixed top golden pointer triangle
                     Canvas(
                         modifier = Modifier
@@ -491,7 +523,7 @@ fun DailyLuckyWheelDialog(
                         Text(
                             text = strings.dailyWheelFreeSpinButton,
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFF032616),
+                            color = NightIndigoBg,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }

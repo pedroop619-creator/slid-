@@ -53,14 +53,14 @@ fun buildGameTypography(isArabic: Boolean): Typography {
         headlineLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 28.sp,
+            fontSize = 30.sp,
             lineHeight = 38.sp
         ),
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
-            lineHeight = 34.sp
+            lineHeight = 32.sp
         ),
         headlineSmall = TextStyle(
             fontFamily = displayFamily,
@@ -119,7 +119,7 @@ fun buildGameTypography(isArabic: Boolean): Typography {
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 15.sp
         )
     )

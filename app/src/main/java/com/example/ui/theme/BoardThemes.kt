@@ -102,11 +102,11 @@ object BoardThemes {
         chassisFrameLight = Color(0xFF3A418C),
         chassisFrameMid = BoardFrameOuter,
         chassisFrameDark = Color(0xFF1B1E4A),
-        chassisBorderStart = Color.White.copy(alpha = 0.45f),
-        chassisBorderMid = ElectricCyan.copy(alpha = 0.45f),
-        chassisBorderEnd = RadiantGold.copy(alpha = 0.7f),
-        chassisGlowAmbient = ElectricCyan,
-        chassisGlowSpot = RadiantGold,
+        chassisBorderStart = Color(0xFF7C79B7),
+        chassisBorderMid = Color(0xFF51468C),
+        chassisBorderEnd = Color(0xFF39346E),
+        chassisGlowAmbient = AmethystGlow,
+        chassisGlowSpot = Color(0xFF8173BE),
         wellBg = BoardWellBg,
         socketShadow = Color(0xFF090A1C),
         socketNormalStart = Color(0xFF171A3C),
@@ -114,9 +114,9 @@ object BoardThemes {
         socketExitStart = Color(0xFF232046),
         socketExitEnd = Color(0xFF2E2A58),
         socketRimNormal = Color(0xFF3A3F7C),
-        exitAccent = RadiantGold,
-        exitAccentLight = RadiantGoldLight,
-        exitTunnelDark = Color(0xFF472F03),
+        exitAccent = EmeraldMint,
+        exitAccentLight = EmeraldMintLight,
+        exitTunnelDark = Color(0xFF063D2C),
         hintColor = ElectricCyan,
         hintLight = ElectricCyanLight,
         heroPalette = Block3DPalette(
@@ -128,52 +128,52 @@ object BoardThemes {
             deepShadow = Color(0xFF5A2E00)
         ),
         coralPalette = Block3DPalette(
-            specularTop = Color(0xFFFFC7C9),
-            faceLight = CoralFlameLight,
-            faceBase = CoralFlame,
-            rightWall = Color(0xFFD9363E),
-            bottomWall = CoralFlameDark,
-            deepShadow = Color(0xFF691219)
+            specularTop = Color(0xFFE7A9BD),
+            faceLight = Color(0xFFC9809A),
+            faceBase = Color(0xFFB65F7D),
+            rightWall = Color(0xFF934762),
+            bottomWall = Color(0xFF71334D),
+            deepShadow = Color(0xFF552637)
         ),
         cyanPalette = Block3DPalette(
-            specularTop = Color(0xFFC7FAFF),
-            faceLight = ElectricCyanLight,
-            faceBase = ElectricCyan,
-            rightWall = Color(0xFF00B8D4),
-            bottomWall = ElectricCyanDark,
-            deepShadow = Color(0xFF004C5E)
+            specularTop = Color(0xFFA9D7EB),
+            faceLight = Color(0xFF77B6D3),
+            faceBase = Color(0xFF548EB2),
+            rightWall = Color(0xFF447898),
+            bottomWall = Color(0xFF325F7D),
+            deepShadow = Color(0xFF22445C)
         ),
         emeraldPalette = Block3DPalette(
-            specularTop = Color(0xFFC4FFE6),
-            faceLight = EmeraldMintLight,
-            faceBase = EmeraldMint,
-            rightWall = Color(0xFF0AB876),
-            bottomWall = EmeraldMintDark,
-            deepShadow = Color(0xFF034D32)
+            specularTop = Color(0xFFA6DDD3),
+            faceLight = Color(0xFF69B3A8),
+            faceBase = Color(0xFF488B85),
+            rightWall = Color(0xFF357771),
+            bottomWall = Color(0xFF275D58),
+            deepShadow = Color(0xFF1B4744)
         ),
         amethystPalette = Block3DPalette(
-            specularTop = Color(0xFFEAD9FF),
-            faceLight = AmethystGlowLight,
-            faceBase = AmethystGlow,
-            rightWall = Color(0xFF8348EB),
-            bottomWall = AmethystGlowDark,
-            deepShadow = Color(0xFF3A1678)
+            specularTop = Color(0xFFD5BDF6),
+            faceLight = Color(0xFFAA8AD7),
+            faceBase = Color(0xFF8A67BE),
+            rightWall = Color(0xFF7352A2),
+            bottomWall = Color(0xFF593F82),
+            deepShadow = Color(0xFF42306B)
         ),
         tangerinePalette = Block3DPalette(
-            specularTop = Color(0xFFFFDDBF),
-            faceLight = SunsetTangerineLight,
-            faceBase = SunsetTangerine,
-            rightWall = Color(0xFFE06910),
-            bottomWall = SunsetTangerineDark,
-            deepShadow = Color(0xFF6B2B00)
+            specularTop = Color(0xFFF2C4A8),
+            faceLight = Color(0xFFDCA27F),
+            faceBase = Color(0xFFBB795A),
+            rightWall = Color(0xFFA5624A),
+            bottomWall = Color(0xFF814837),
+            deepShadow = Color(0xFF603427)
         ),
         sapphirePalette = Block3DPalette(
-            specularTop = Color(0xFFC8E0FF),
-            faceLight = SapphirePulseLight,
-            faceBase = SapphirePulse,
-            rightWall = Color(0xFF286FE0),
-            bottomWall = SapphirePulseDark,
-            deepShadow = Color(0xFF0E2E69)
+            specularTop = Color(0xFFB4C6EA),
+            faceLight = Color(0xFF7D9ACC),
+            faceBase = Color(0xFF587AB4),
+            rightWall = Color(0xFF48659E),
+            bottomWall = Color(0xFF354E7C),
+            deepShadow = Color(0xFF26385E)
         )
     )
 

@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -184,7 +182,7 @@ fun WorldsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (language == AppLanguage.ARABIC) selectedWorld.nameAr else selectedWorld.nameEn,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.headlineMedium,
                                     color = CrispWhite,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
@@ -202,10 +200,10 @@ fun WorldsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
 
                             Button3D(
-                                topColor = Color(0xFFFFE578),
-                                bottomColor = Color(0xFFFFAD1A),
-                                lipColor = Color(0xFF995A00),
-                                borderColor = Color(0xFFFFF5C2),
+                                topColor = Color(0xFF54FF9E),
+                                bottomColor = EmeraldMint,
+                                lipColor = Color(0xFF008542),
+                                borderColor = Color(0xFFB8FFDA),
                                 onClick = { onOpenLevel(highestUnlockedLevel) },
                                 cornerRadius = 15.dp,
                                 lipHeight = 4.dp,
@@ -457,17 +455,17 @@ private fun WorldLevelTile3D(
     val rewardCoins = ShopCatalog.computeBaseLevelCoins(level.difficulty, isFirstSolve = progress == null)
     val tileShape = RoundedCornerShape(20.dp)
     val lipColor = when {
-        isCurrent -> RadiantGoldDark
+        isCurrent -> Color(0xFF008542)
         isUnlocked -> worldAccent.copy(alpha = 0.50f)
         else -> Color(0xFF0E1026)
     }
     val topBrush = when {
-        isCurrent -> Brush.verticalGradient(listOf(Color(0xFF4D3B0A), Color(0xFF2B2006)))
+        isCurrent -> Brush.verticalGradient(listOf(Color(0xFF174A38), Color(0xFF10322B)))
         isUnlocked -> Brush.verticalGradient(listOf(Color(0xFF2E2966), Color(0xFF1A1642)))
         else -> Brush.verticalGradient(listOf(Color(0xFF181A38), Color(0xFF11132B)))
     }
     val borderColor = when {
-        isCurrent -> RadiantGold
+        isCurrent -> EmeraldMint
         stars > 0 -> worldAccent.copy(alpha = 0.78f)
         isUnlocked -> SubtleOutline
         else -> Color(0xFF222548)
@@ -532,7 +530,7 @@ private fun WorldLevelTile3D(
                 text = level.number.toString(),
                 style = MaterialTheme.typography.headlineSmall,
                 color = when {
-                    isCurrent -> RadiantGoldLight
+                    isCurrent -> Color(0xFFB8FFDA)
                     isUnlocked -> CrispWhite
                     else -> MutedLavender.copy(alpha = 0.45f)
                 },

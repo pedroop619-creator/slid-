@@ -1,5 +1,7 @@
 package com.example
 
+import android.animation.ValueAnimator
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -149,6 +151,7 @@ private fun SlideQuestApp() {
     SlideQuestTheme(language = language) {
         val layoutDirection = LocalLayoutDirection.current
         val dirSign = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+        val animateMotion = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
         Box(modifier = Modifier.fillMaxSize()) {
             Crossfade(
@@ -162,28 +165,31 @@ private fun SlideQuestApp() {
                         onFinished = { showSplash = false }
                     )
                 } else {
-                    // PowerPoint-style Slide & Morph transitions (Zoom into Island + Light Gate Portal dive)
                     AnimatedContent(
                         targetState = screen,
                         transitionSpec = {
-                            val forward = targetState.depth >= initialState.depth
-                            val zoomingIntoWorlds = initialState is AppScreen.Home && targetState is AppScreen.Worlds
-                            val enterOffset = if (forward) dirSign else -dirSign
-                            val exitOffset = -enterOffset
-                            val animSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                                durationMillis = 390,
-                                easing = FastOutSlowInEasing
-                            )
-                            val fadeSpec = tween<Float>(durationMillis = 310, easing = FastOutSlowInEasing)
-                            val enterScale = if (zoomingIntoWorlds) 0.86f else 0.92f
-                            val exitScale = if (zoomingIntoWorlds) 1.16f else 0.93f
-
-                            (slideInHorizontally(animationSpec = animSpec) { fullW -> (fullW * 0.85f * enterOffset).toInt() } +
-                                scaleIn(animationSpec = fadeSpec, initialScale = enterScale) +
-                                fadeIn(animationSpec = fadeSpec)) togetherWith
-                                (slideOutHorizontally(animationSpec = animSpec) { fullW -> (fullW * 0.36f * exitOffset).toInt() } +
-                                    scaleOut(animationSpec = fadeSpec, targetScale = exitScale) +
-                                    fadeOut(animationSpec = fadeSpec))
+                            if (!animateMotion) {
+                                fadeIn(tween(100)) togetherWith fadeOut(tween(100))
+                            } else {
+                                val forward = targetState.depth >= initialState.depth
+                                val openingMap = initialState is AppScreen.Home && targetState is AppScreen.Worlds
+                                val openingBoard = initialState is AppScreen.Worlds && targetState is AppScreen.Game
+                                val direction = if (forward) dirSign else -dirSign
+                                val duration = if (openingMap) 380 else 300
+                                val movement = tween<androidx.compose.ui.unit.IntOffset>(duration, easing = FastOutSlowInEasing)
+                                val opacity = tween<Float>(duration, easing = FastOutSlowInEasing)
+                                val enterScale = when {
+                                    openingMap -> 0.92f
+                                    openingBoard -> 0.90f
+                                    else -> 0.97f
+                                }
+                                (slideInHorizontally(movement) { (it * 0.22f * direction).toInt() } +
+                                    scaleIn(opacity, initialScale = enterScale) +
+                                    fadeIn(tween(duration - 85, delayMillis = 65))) togetherWith
+                                    (slideOutHorizontally(movement) { (-it * 0.12f * direction).toInt() } +
+                                        scaleOut(opacity, targetScale = if (openingMap) 1.05f else 0.98f) +
+                                        fadeOut(tween(140)))
+                            }
                         },
                         label = "screen_slide_morph_transition"
                     ) { activeScreen ->
@@ -291,7 +297,7 @@ private fun SlideQuestApp() {
                 )
 
                 // Light Gate Portal Energy Burst when diving from Worlds Map into a 6x6 Level
-                LightGatePortalOverlay(triggerNonce = portalBurstNonce)
+                if (animateMotion) LightGatePortalOverlay(triggerNonce = portalBurstNonce)
             }
         }
 

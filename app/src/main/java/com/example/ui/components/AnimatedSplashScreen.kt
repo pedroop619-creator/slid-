@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.stringsFor
-import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.MutedLavender
 import com.example.ui.theme.NightIndigoBg
@@ -90,19 +90,23 @@ fun AnimatedSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.slide_quest_mark),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(144.dp, 112.dp)
-                    .graphicsLayer { translationX = (markEntrance.value - 1f) * 20.dp.toPx() }
-            )
             Text(
                 text = strings.appTitle,
                 style = MaterialTheme.typography.displaySmall,
-                color = CrispWhite,
+                color = RadiantGold,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center
+            )
+            Image(
+                painter = painterResource(R.drawable.slide_gate_island),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(220.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .graphicsLayer {
+                        translationX = (markEntrance.value - 1f) * 12.dp.toPx()
+                        alpha = 0.82f + markEntrance.value * 0.18f
+                    }
             )
 
             Column(
