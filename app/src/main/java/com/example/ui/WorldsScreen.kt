@@ -70,10 +70,10 @@ import com.example.monetization.AdMobUnitIds
 import com.example.monetization.ShopCatalog
 import com.example.ui.components.Button3D
 import com.example.ui.components.Card3D
-import com.example.ui.components.CartoonWorldBackdrop
+import com.example.ui.components.WorldPathBackdrop
 import com.example.ui.components.FloatingWorldDioramaCard
 import com.example.ui.components.Icon3DCoin
-import com.example.ui.components.cartoonPaletteForWorld
+import com.example.ui.components.worldIslandStyle
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.GameStrings
 import com.example.ui.i18n.stringsFor
@@ -131,7 +131,7 @@ fun WorldPathScreen(
     val completedCount = levelsMap.size
     val selectedWorld = SlidePuzzleLevels.getWorld(worldId)
     val worldLevels = remember(worldId) { SlidePuzzleLevels.levelsInWorld(worldId) }
-    val worldPalette = cartoonPaletteForWorld(selectedWorld.id)
+    val worldPalette = worldIslandStyle(selectedWorld.id)
     val nextInWorld = worldLevels.firstOrNull { it.number !in levelsMap }
         ?.number ?: selectedWorld.startLevel
 
@@ -150,12 +150,7 @@ fun WorldPathScreen(
         }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            // Dynamic Per-World 3D Cartoon Backdrop!
-            CartoonWorldBackdrop(
-                worldId = selectedWorld.id,
-                scrimAlpha = 0.18f,
-                modifier = Modifier.fillMaxSize()
-            )
+            WorldPathBackdrop(selectedWorld.id, Modifier.fillMaxSize())
 
             BoxWithConstraints(
                 modifier = Modifier
@@ -229,7 +224,7 @@ fun WorldPathScreen(
                                         lineTo(exit, mid)
                                         if (index < levelRows.lastIndex) lineTo(exit, size.height + 6.dp.toPx())
                                     }
-                                    drawPath(path, worldPalette.accentGlow.copy(alpha = 0.52f),
+                                    drawPath(path, worldPalette.accent.copy(alpha = 0.52f),
                                         style = Stroke(width = 3.dp.toPx()))
                                 },
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -244,7 +239,7 @@ fun WorldPathScreen(
                                     progress = record,
                                     isUnlocked = isUnlocked,
                                     isCurrent = isCurrent,
-                                    worldAccent = worldPalette.accentGlow,
+                                    worldAccent = worldPalette.accent,
                                     difficultyLabel = strings.difficultyLabel(level.difficulty),
                                     onClick = {
                                         if (isUnlocked) {
