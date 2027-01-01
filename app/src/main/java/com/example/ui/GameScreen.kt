@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,6 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +63,6 @@ import com.example.R
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -124,6 +125,7 @@ fun GameScreen(
     sfxEnabled: Boolean,
     bestRecord: LevelProgressEntity?,
     topHudClearance: Dp = 70.dp,
+    onShowTutorial: () -> Unit,
     onBack: () -> Unit,
     onBlockMoved: (blockId: String, targetPos: Int) -> Unit,
     onUndo: () -> Unit,
@@ -208,6 +210,8 @@ fun GameScreen(
                             )
                             GuidanceBanner(
                                 strings = strings,
+                                onShowTutorial = onShowTutorial,
+                                language = language,
                                 levelNumber = puzzleState.level.number,
                                 hasActiveHint = puzzleState.activeHint != null
                             )
@@ -307,6 +311,8 @@ fun GameScreen(
                         ) {
                             GuidanceBanner(
                                 strings = strings,
+                                onShowTutorial = onShowTutorial,
+                                language = language,
                                 levelNumber = puzzleState.level.number,
                                 hasActiveHint = puzzleState.activeHint != null
                             )
@@ -372,14 +378,13 @@ private fun GameControlStrip(
     onToggleSfx: () -> Unit
 ) {
     val diffColor = difficultyAccentColor(difficulty)
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Start: World Name + Difficulty Pill (clean, never overlaps anchored HUD!)
         Row(
-            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -400,11 +405,10 @@ private fun GameControlStrip(
             }
             Text(
                 text = worldName,
+                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.labelMedium,
                 color = ElectricCyan,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.Bold
             )
         }
 
@@ -453,7 +457,7 @@ private fun GameControlStrip(
                     ) {
                         Icon3DChronoCube(modifier = Modifier.size(18.dp))
                         Text(
-                            text = String.format(Locale.getDefault(), strings.extraTimeButtonFormat, extraTimeBoosters),
+                            text = String.format(Locale.US, strings.extraTimeButtonFormat, extraTimeBoosters),
                             style = MaterialTheme.typography.labelSmall,
                             color = CrispWhite,
                             fontWeight = FontWeight.ExtraBold,
@@ -608,6 +612,8 @@ private fun MetricColumn(label: String, value: String, accent: Color) {
 @Composable
 private fun GuidanceBanner(
     strings: GameStrings,
+    onShowTutorial: () -> Unit,
+    language: AppLanguage,
     levelNumber: Int,
     hasActiveHint: Boolean
 ) {
@@ -620,13 +626,20 @@ private fun GuidanceBanner(
             color = accent.copy(alpha = 0.16f),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
         ) {
-            Text(
-                text = if (hasActiveHint) strings.hintActiveMessage else strings.tutorialBanner,
-                style = MaterialTheme.typography.bodySmall,
-                color = CrispWhite,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (hasActiveHint) strings.hintActiveMessage else strings.tutorialBanner,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CrispWhite,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 7.dp)
+                )
+                if (levelNumber == 1) {
+                    TextButton(onClick = onShowTutorial) {
+                        Text(if (language == AppLanguage.ARABIC) "الشرح" else "Tutorial", color = RadiantGold)
+                    }
+                }
+            }
         }
     }
 }
@@ -648,7 +661,7 @@ private fun GameActionRow(
         freeHintAvailable -> Quad(Icons.Filled.Lightbulb, strings.hintFreeLabel, ElectricCyan, false)
         bonusHints > 0 -> Quad(
             Icons.Filled.Lightbulb,
-            String.format(Locale.getDefault(), strings.hintTokenFormat, bonusHints),
+            String.format(Locale.US, strings.hintTokenFormat, bonusHints),
             EmeraldMint,
             false
         )
@@ -745,9 +758,7 @@ private fun TactileActionButton(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (enabled) CrispWhite else MutedLavender.copy(alpha = 0.4f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -832,7 +843,7 @@ private fun TimeUpDialog(
                     onClick = onRescueTwoMovesAd,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .heightIn(min = 54.dp)
                         .testTag("rescue_two_moves_ad_button")
                 ) {
                     Row(
@@ -845,9 +856,7 @@ private fun TimeUpDialog(
                             text = strings.rescueTwoMovesAdButton,
                             style = MaterialTheme.typography.labelLarge,
                             color = Color(0xFF042619),
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
@@ -878,7 +887,7 @@ private fun TimeUpDialog(
                             onClick = onProtectStreakAd,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("protect_streak_ad_button")
                         ) {
                             Row(
@@ -907,7 +916,7 @@ private fun TimeUpDialog(
                     onClick = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) onTryAgain else onOpenShop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("time_up_retry_button")
                 ) {
                     Text(
@@ -923,7 +932,7 @@ private fun TimeUpDialog(
                     onClick = onAllLevels,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("time_up_levels_button"),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, SubtleOutline)
@@ -1030,7 +1039,7 @@ private fun VictoryDialog(
                             ) {
                                 Icon3DCoin(modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = String.format(Locale.getDefault(), strings.coinsEarnedFormat, puzzleState.earnedCoins),
+                                    text = String.format(Locale.US, strings.coinsEarnedFormat, puzzleState.earnedCoins),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = RadiantGold,
                                     fontWeight = FontWeight.ExtraBold
@@ -1052,7 +1061,7 @@ private fun VictoryDialog(
                             ) {
                                 Icon(Icons.Filled.Savings, contentDescription = null, tint = Color(0xFFFF85B3), modifier = Modifier.size(14.dp))
                                 Text(
-                                    text = String.format(Locale.getDefault(), strings.piggyAddedFormat, puzzleState.piggyDeposited),
+                                    text = String.format(Locale.US, strings.piggyAddedFormat, puzzleState.piggyDeposited),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = CrispWhite,
                                     fontWeight = FontWeight.Bold
@@ -1070,7 +1079,7 @@ private fun VictoryDialog(
                         border = BorderStroke(1.dp, SunsetTangerine)
                     ) {
                         Text(
-                            text = String.format(Locale.getDefault(), strings.winStreakBadgeFormat, puzzleState.winStreakAfterSolve),
+                            text = String.format(Locale.US, strings.winStreakBadgeFormat, puzzleState.winStreakAfterSolve),
                             style = MaterialTheme.typography.labelMedium,
                             color = RadiantGold,
                             fontWeight = FontWeight.ExtraBold,
@@ -1106,7 +1115,7 @@ private fun VictoryDialog(
                             onClick = onDoubleCoinsAd,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .heightIn(min = 50.dp)
                                 .testTag("double_coins_ad_button")
                         ) {
                             Row(
@@ -1169,7 +1178,7 @@ private fun VictoryDialog(
                         onClick = onNextLevel,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
+                            .heightIn(min = 54.dp)
                             .testTag("next_level_button")
                     ) {
                         Row(
@@ -1203,27 +1212,27 @@ private fun VictoryDialog(
                         onClick = onReplay,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("replay_button"),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, SubtleOutline)
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, tint = CoralFlame, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.replayButton, color = CrispWhite, maxLines = 1)
+                        Text(strings.replayButton, color = CrispWhite)
                     }
                     OutlinedButton(
                         onClick = onAllLevels,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("all_levels_button"),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, SubtleOutline)
                     ) {
                         Icon(Icons.Filled.GridView, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.allLevelsButton, color = CrispWhite, maxLines = 1)
+                        Text(strings.allLevelsButton, color = CrispWhite)
                     }
                 }
             }

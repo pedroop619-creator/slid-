@@ -49,7 +49,7 @@ data class PlayerSettingsEntity(
     companion object {
         const val SINGLETON_ID = 1
         const val STARTING_COINS = 30
-        const val MAX_HEARTS = 5
+        const val MAX_HEARTS = 3
         const val HEART_REGEN_INTERVAL_MILLIS = 15L * 60L * 1000L // 15 minutes per heart
         const val PIGGY_BANK_CAPACITY = 400
         const val PIGGY_BREAK_COOLDOWN_MILLIS = 24L * 60L * 60L * 1000L // 24 hours between Piggy breaks

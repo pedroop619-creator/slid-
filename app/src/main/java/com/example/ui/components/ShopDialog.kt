@@ -61,7 +61,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -178,16 +177,12 @@ fun ShopDialog(
                             Text(
                                 text = strings.shopTitle,
                                 style = MaterialTheme.typography.titleLarge,
-                                color = CrispWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = CrispWhite
                             )
                             Text(
                                 text = if (settings.adsRemoved) strings.shopAdsRemovedBadge else strings.shopHeroBadge,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (settings.adsRemoved) EmeraldMint else ElectricCyan,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = if (settings.adsRemoved) EmeraldMint else ElectricCyan
                             )
                         }
                     }
@@ -518,12 +513,10 @@ private fun SmartShortfallAdBanner(
             Icon3DCoin(modifier = Modifier.size(30.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = String.format(Locale.getDefault(), strings.shopShortfallOfferFormat, offer.missingCoins, itemName),
+                    text = String.format(Locale.US, strings.shopShortfallOfferFormat, offer.missingCoins, itemName),
                     style = MaterialTheme.typography.labelMedium,
                     color = CrispWhite,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
             Button3D(
@@ -545,7 +538,7 @@ private fun SmartShortfallAdBanner(
                 ) {
                     Icon3DPlayReward(modifier = Modifier.size(16.dp))
                     Text(
-                        text = String.format(Locale.getDefault(), strings.shopShortfallWatchButtonFormat, offer.missingCoins),
+                        text = String.format(Locale.US, strings.shopShortfallWatchButtonFormat, offer.missingCoins),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF042619),
                         fontWeight = FontWeight.ExtraBold
@@ -599,9 +592,7 @@ private fun ShopPiggyBankRowCard(
                     text = strings.piggyBankTitle,
                     style = MaterialTheme.typography.titleSmall,
                     color = RadiantGold,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.ExtraBold
                 )
                 LinearProgressIndicator(
                     progress = { (clampedPiggy.toFloat() / cap.toFloat()).coerceIn(0f, 1f) },
@@ -702,8 +693,6 @@ private fun UsdBundle3DCard(
                         style = MaterialTheme.typography.titleSmall,
                         color = CrispWhite,
                         fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (badge != null) {
@@ -725,9 +714,7 @@ private fun UsdBundle3DCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedLavender,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = MutedLavender
                 )
             }
 
@@ -782,7 +769,7 @@ private fun Shop3DHeroBanner(strings: GameStrings) {
         lipHeight = 5.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(146.dp)
+            .heightIn(min = 146.dp)
             .testTag("shop_3d_hero_banner")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -837,17 +824,7 @@ private fun HeartsRegen3DDashboardCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (i in 1..heartsStatus.maxHearts) {
-                    Icon3DHeart(
-                        filled = isUnlimited || i <= heartsStatus.hearts,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-            }
+            HeartCounter(heartsStatus, iconSize = 34.dp)
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -883,12 +860,12 @@ private fun HeartsRegen3DDashboardCard(
                     Text(
                         text = when {
                             isUnlimited -> String.format(
-                                Locale.getDefault(),
+                                Locale.US,
                                 strings.heartsUnlimitedLabelFormat,
                                 formatCountdownMMSS(heartsStatus.unlimitedRemainingSeconds ?: 0)
                             )
                             heartsStatus.secondsToNextHeart != null -> String.format(
-                                Locale.getDefault(),
+                                Locale.US,
                                 strings.nextHeartInFormat,
                                 formatCountdownMMSS(heartsStatus.secondsToNextHeart)
                             )
@@ -984,8 +961,6 @@ private fun ShopTab3DButton(
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) NightIndigoBg else MutedLavender,
             fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp)
         )
     }
@@ -1038,9 +1013,7 @@ private fun FreeAdReward3DCard(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (enabled) CrispWhite else MutedLavender.copy(alpha = 0.5f),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.Bold
             )
 
             Box(
@@ -1130,28 +1103,7 @@ private fun ShopItem3DRowCard(
                         modifier = Modifier.size(34.dp)
                     )
                     ShopItemId.HEART_ONE -> Icon3DHeart(filled = true, modifier = Modifier.size(36.dp))
-                    ShopItemId.HEART_FULL -> {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon3DHeart(
-                                filled = true,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .offset(x = (-9).dp, y = (-4).dp)
-                            )
-                            Icon3DHeart(
-                                filled = true,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .offset(x = 9.dp, y = (-4).dp)
-                            )
-                            Icon3DHeart(
-                                filled = true,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .offset(y = 5.dp)
-                            )
-                        }
-                    }
+                    ShopItemId.HEART_FULL -> Icon3DHeart(filled = true, modifier = Modifier.size(36.dp))
                     ShopItemId.UNLIMITED_HEARTS_15M -> Icon(
                         imageVector = Icons.Filled.AllInclusive,
                         contentDescription = null,
@@ -1190,8 +1142,6 @@ private fun ShopItem3DRowCard(
                         style = MaterialTheme.typography.titleSmall,
                         color = CrispWhite,
                         fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (badge != null) {
@@ -1213,9 +1163,7 @@ private fun ShopItem3DRowCard(
                 Text(
                     text = if (language == AppLanguage.ARABIC) item.subtitleAr else item.subtitleEn,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedLavender,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = MutedLavender
                 )
             }
 
@@ -1288,7 +1236,7 @@ private fun ShopTheme3DPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .heightIn(min = 92.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Brush.linearGradient(listOf(theme.chassisFrameLight, theme.chassisFrameDark)))
                     .border(1.3.dp, theme.chassisBorderStart.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
@@ -1332,16 +1280,12 @@ private fun ShopTheme3DPreviewCard(
                     text = theme.localizedName(language),
                     style = MaterialTheme.typography.titleSmall,
                     color = CrispWhite,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.ExtraBold
                 )
                 Text(
                     text = theme.localizedSubtitle(language),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedLavender,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = MutedLavender
                 )
             }
 
@@ -1422,14 +1366,12 @@ private fun ShopTheme3DPreviewCard(
                                 Icon3DCoin(modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "${String.format(Locale.getDefault(), strings.themeUnlockCoinsFormat, coinPrice)} • ${
-                                        String.format(Locale.getDefault(), strings.themeStarsRequiredFormat, theme.requiredStars)
+                                    text = "${String.format(Locale.US, strings.themeUnlockCoinsFormat, coinPrice)} • ${
+                                        String.format(Locale.US, strings.themeStarsRequiredFormat, theme.requiredStars)
                                     }",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (canAffordCoins) RadiantGold else MutedLavender,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }

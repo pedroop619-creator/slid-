@@ -147,13 +147,11 @@ object ShopCatalog {
         ),
         ShopItem(
             id = ShopItemId.HEART_FULL,
-            titleAr = "تعبئة كاملة للقلوب (5/5)",
-            titleEn = "Full Hearts Refill (5/5)",
-            subtitleAr = "املأ جميع القلوب الخمسة ووفّر 150 عملة",
-            subtitleEn = "Fill all 5 hearts and save 150 coins",
-            coinPrice = 350,
-            badgeAr = "توفير 30%",
-            badgeEn = "Save 30%"
+            titleAr = "تعبئة كاملة للقلوب (3/3)",
+            titleEn = "Full Hearts Refill (3/3)",
+            subtitleAr = "استعد جميع القلوب فوراً",
+            subtitleEn = "Restore all hearts instantly",
+            coinPrice = 350
         ),
         ShopItem(
             id = ShopItemId.HINTS_PACK_10,

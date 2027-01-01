@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -53,6 +54,7 @@ import com.example.monetization.ShopCatalog
 import com.example.monetization.ShopTab
 import com.example.monetization.UsdBundleId
 import com.example.ui.GameScreen
+import com.example.ui.LevelTutorial
 import com.example.ui.HomeScreen
 import com.example.ui.WorldIslandsScreen
 import com.example.ui.WorldPathScreen
@@ -97,7 +99,8 @@ private fun SlideQuestApp() {
                 }
                 val database = SlideQuestDatabase.getInstance(app)
                 SlideQuestViewModel(
-                    repository = SlideProgressRepository(database.slideQuestDao())
+                    repository = SlideProgressRepository(database.slideQuestDao()),
+                    audioEngine = com.example.audio.SlideAudioEngine(app)
                 )
             }
         }
@@ -139,6 +142,24 @@ private fun SlideQuestApp() {
     val sfxEnabled by viewModel.sfxEnabled.collectAsStateWithLifecycle()
 
     val worldMapState = rememberLazyGridState()
+    val app = LocalContext.current.applicationContext
+    val tutorialPrefs = remember(app) {
+        app.getSharedPreferences("tutorial", android.content.Context.MODE_PRIVATE)
+    }
+    var showTutorial by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(screen) {
+        if (screen == AppScreen.Game(1)) {
+            if (!tutorialPrefs.getBoolean("level_one_seen", false)) showTutorial = true
+        } else {
+            showTutorial = false
+        }
+    }
+    if (showTutorial && screen == AppScreen.Game(1)) {
+        DisposableEffect(viewModel) {
+            viewModel.setTutorialPlaying(true)
+            onDispose { viewModel.setTutorialPlaying(false) }
+        }
+    }
     var showSplash by rememberSaveable { mutableStateOf(true) }
     var portalBurstNonce by remember { mutableIntStateOf(0) }
     var previousScreenDepth by remember { mutableIntStateOf(0) }
@@ -287,6 +308,7 @@ private fun SlideQuestApp() {
                                         sfxEnabled = sfxEnabled,
                                         bestRecord = bestRecord,
                                         topHudClearance = 70.dp,
+                                        onShowTutorial = { showTutorial = true },
                                         onBack = viewModel::exitToWorldPath,
                                         onBlockMoved = viewModel::onBlockMoved,
                                         onUndo = viewModel::undoMove,
@@ -306,6 +328,13 @@ private fun SlideQuestApp() {
                             }
                             }
                     }
+                }
+            }
+
+            if (showTutorial && screen == AppScreen.Game(1)) {
+                LevelTutorial(language) {
+                    tutorialPrefs.edit().putBoolean("level_one_seen", true).apply()
+                    showTutorial = false
                 }
             }
 

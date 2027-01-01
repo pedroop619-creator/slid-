@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.engine.SlidePuzzleLevels
 import com.example.ui.components.Card3D
@@ -108,15 +108,14 @@ fun WorldIslandsScreen(
                                 }
                             }
                             Column(
-                                modifier = Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 10.dp, vertical = 7.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 70.dp).padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
                                     text = name,
                                     color = CrispWhite,
                                     style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(

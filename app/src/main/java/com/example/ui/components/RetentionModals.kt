@@ -319,9 +319,9 @@ fun DailyLuckyWheelDialog(
                 ) {
                     Text(
                         text = if (streakBonus > 0) {
-                            "${String.format(Locale.getDefault(), strings.winStreakBadgeFormat, winStreak)} • +$streakBonus"
+                            "${String.format(Locale.US, strings.winStreakBadgeFormat, winStreak)} • +$streakBonus"
                         } else {
-                            String.format(Locale.getDefault(), strings.winStreakBadgeFormat, winStreak)
+                            String.format(Locale.US, strings.winStreakBadgeFormat, winStreak)
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = RadiantGold,
@@ -496,7 +496,7 @@ fun DailyLuckyWheelDialog(
                         border = BorderStroke(1.3.dp, EmeraldMint)
                     ) {
                         Text(
-                            text = String.format(Locale.getDefault(), strings.dailyWheelWonFormat, label),
+                            text = String.format(Locale.US, strings.dailyWheelWonFormat, label),
                             style = MaterialTheme.typography.titleSmall,
                             color = EmeraldMint,
                             fontWeight = FontWeight.ExtraBold,
@@ -546,7 +546,7 @@ fun DailyLuckyWheelDialog(
                         ) {
                             Icon3DPlayReward(modifier = Modifier.size(20.dp))
                             Text(
-                                text = String.format(Locale.getDefault(), strings.dailyWheelAdSpinButtonFormat, adSpinsRemaining),
+                                text = String.format(Locale.US, strings.dailyWheelAdSpinButtonFormat, adSpinsRemaining),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = CrispWhite,
                                 fontWeight = FontWeight.ExtraBold
@@ -630,7 +630,7 @@ fun MilestoneChestDialog(
                 }
 
                 Text(
-                    text = String.format(Locale.getDefault(), strings.milestoneChestTitleFormat, chestState.milestoneLevel),
+                    text = String.format(Locale.US, strings.milestoneChestTitleFormat, chestState.milestoneLevel),
                     style = MaterialTheme.typography.headlineSmall,
                     color = RadiantGold,
                     fontWeight = FontWeight.ExtraBold,

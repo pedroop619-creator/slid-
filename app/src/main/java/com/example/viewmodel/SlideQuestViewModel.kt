@@ -124,7 +124,7 @@ data class MilestoneChestUiState(
 class SlideQuestViewModel(
     private val repository: SlideProgressRepository,
     private val rewardedAdManager: RewardedAdManager = LocalRewardedAdPreviewManager(),
-    private val audioEngine: SlideAudioEngine = SlideAudioEngine()
+    private val audioEngine: SlideAudioEngine
 ) : ViewModel() {
 
     private val _language = MutableStateFlow(AppLanguage.ARABIC)
@@ -268,6 +268,10 @@ class SlideQuestViewModel(
                 }
             }
         }
+    }
+
+    fun setTutorialPlaying(playing: Boolean) {
+        audioEngine.setTutorialPlaying(playing)
     }
 
     fun onAppForegroundChanged(inForeground: Boolean) {

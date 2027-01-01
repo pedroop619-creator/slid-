@@ -49,7 +49,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -76,7 +75,6 @@ import com.example.ui.theme.NightIndigoBg
 import com.example.ui.theme.RadiantGold
 import com.example.ui.theme.SunsetTangerine
 import com.example.viewmodel.LocalProgressState
-import java.util.Locale
 
 /**
  * Clean 3D Cartoon Main Lobby Screen.
@@ -147,6 +145,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Surface(
+                        modifier = Modifier.weight(1f, fill = false),
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xAA16143D),
                         border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.48f))
@@ -166,8 +165,7 @@ fun HomeScreen(
                                 text = strings.savedLocallyLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CrispWhite.copy(alpha = 0.90f),
-                                maxLines = 1,
-                                softWrap = false
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                     }
@@ -198,7 +196,7 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    .padding(horizontal = 6.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -355,26 +353,14 @@ fun HomeScreen(
                                         text = strings.dailyWheelTitle,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = CrispWhite,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontWeight = FontWeight.ExtraBold
                                     )
                                     Text(
                                         text = if (freeWheelSpinReady) strings.dailyWheelFreeSpinButton else strings.shopWatchAdButton,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (freeWheelSpinReady) EmeraldMint else ElectricCyan,
-                                        maxLines = 1
+                                        color = if (freeWheelSpinReady) EmeraldMint else ElectricCyan
                                     )
                                 }
-                            }
-                            if (freeWheelSpinReady) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(EmeraldMint)
-                                )
                             }
                         }
                     }
@@ -406,9 +392,7 @@ fun HomeScreen(
                                     text = strings.piggyBankTitle,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = CrispWhite,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
                                     text = formatPiggyCounter(piggyCoins),
@@ -422,34 +406,36 @@ fun HomeScreen(
                         }
                     }
 
-                    // One-Time $0.99 Starter Flash Offer (appears after Level 5)
-                    if (starterOfferAvailable) {
-                        Card3D(
-                            topColor = Color(0xFFD92B6B),
-                            bottomColor = Color(0xFF8C1443),
-                            lipColor = Color(0xFF4D0824),
-                            borderColor = RadiantGold,
-                            cornerRadius = 18.dp,
-                            lipHeight = 4.dp,
-                            onClick = onOpenStarterOffer,
+                }
+
+                // One-Time $0.99 Starter Flash Offer (appears after Level 5)
+                if (starterOfferAvailable) {
+                    Card3D(
+                        topColor = Color(0xFFD92B6B),
+                        bottomColor = Color(0xFF8C1443),
+                        lipColor = Color(0xFF4D0824),
+                        borderColor = RadiantGold,
+                        cornerRadius = 18.dp,
+                        lipHeight = 4.dp,
+                        onClick = onOpenStarterOffer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("open_starter_offer_button")
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .heightIn(min = 60.dp)
-                                .testTag("open_starter_offer_button")
+                                .align(Alignment.Center)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(Icons.Filled.LocalOffer, contentDescription = null, tint = RadiantGold, modifier = Modifier.size(20.dp))
-                                Text(
-                                    text = strings.starterOfferButtonLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CrispWhite,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
+                            Icon(Icons.Filled.LocalOffer, contentDescription = null, tint = RadiantGold, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = strings.starterOfferButtonLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CrispWhite,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                     }
                 }
@@ -469,7 +455,7 @@ fun HomeScreen(
                         lipHeight = 5.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp)
+                            .heightIn(min = 58.dp)
                             .testTag("open_shop_button")
                     ) {
                         Row(
@@ -496,7 +482,7 @@ fun HomeScreen(
                         lipHeight = 5.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp)
+                            .heightIn(min = 58.dp)
                             .testTag("open_themes_button")
                     ) {
                         Row(

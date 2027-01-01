@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -80,7 +81,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.style.TextOverflow
 import com.example.data.local.PlayerSettingsEntity
 import com.example.viewmodel.AppScreen
 import kotlin.math.roundToInt
@@ -164,8 +164,7 @@ fun SharedAnchoredTopHud(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = RadiantGold,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             if (winStreak >= 2) {
                                 Surface(
@@ -219,8 +218,7 @@ fun SharedAnchoredTopHud(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = RadiantGold,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                     }
@@ -246,8 +244,7 @@ fun SharedAnchoredTopHud(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = RadiantGold,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                     }
@@ -276,10 +273,22 @@ fun SharedAnchoredTopHud(
     }
 }
 
-/**
- * 3D sculpted Hearts HUD badge with the hearts row on top
- * and a clear live regeneration or ∞ unlimited countdown timer DIRECTLY UNDERNEATH the hearts.
- */
+@Composable
+internal fun HeartCounter(status: HeartsRegenStatus, iconSize: Dp) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon3DHeart(filled = status.isUnlimited || status.hearts > 0, modifier = Modifier.size(iconSize))
+        Text(
+            text = if (status.isUnlimited) "∞" else "\u2066${status.hearts}/${status.maxHearts}\u2069",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (status.isUnlimited) RadiantGold else CrispWhite,
+            fontWeight = FontWeight.ExtraBold
+        )
+    }
+}
+
 @Composable
 fun HeartsStatusPill(
     strings: GameStrings,
@@ -298,11 +307,11 @@ fun HeartsStatusPill(
     val timerText = when {
         isUnlimited -> {
             val rem = heartsStatus.unlimitedRemainingSeconds ?: 0
-            String.format(Locale.getDefault(), strings.heartsUnlimitedShortFormat, formatCountdownMMSS(rem))
+            String.format(Locale.US, strings.heartsUnlimitedShortFormat, formatCountdownMMSS(rem))
         }
         heartsStatus.secondsToNextHeart != null -> {
             String.format(
-                Locale.getDefault(),
+                Locale.US,
                 strings.heartsRegenUnderFormat,
                 formatCountdownMMSS(heartsStatus.secondsToNextHeart)
             )
@@ -323,29 +332,11 @@ fun HeartsStatusPill(
             .testTag("hearts_status_pill")
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            // Top Row: Sculpted 3D Ruby Hearts + Count (or Golden ∞ badge)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                for (i in 1..heartsStatus.maxHearts) {
-                    Icon3DHeart(
-                        filled = isUnlimited || i <= heartsStatus.hearts,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = if (isUnlimited) "∞" else "${heartsStatus.hearts}/${heartsStatus.maxHearts}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isUnlimited) RadiantGold else CrispWhite,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+            HeartCounter(heartsStatus, iconSize = 18.dp)
 
             // Bottom Row (Directly underneath the hearts): Live Renewal / ∞ Countdown Pill
             Box(
@@ -441,7 +432,7 @@ fun CoinsStatusPill(
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 9.dp, vertical = 9.dp),
+                .padding(horizontal = 6.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -521,14 +512,7 @@ fun OutOfHeartsDialog(
                 modifier = Modifier.padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (i in 1..heartsStatus.maxHearts) {
-                        Icon3DHeart(
-                            filled = i <= heartsStatus.hearts,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                }
+                HeartCounter(heartsStatus, iconSize = 34.dp)
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -545,7 +529,7 @@ fun OutOfHeartsDialog(
                         ) {
                             Icon(Icons.Filled.Timer, contentDescription = null, tint = CoralFlame, modifier = Modifier.size(18.dp))
                             Text(
-                                text = String.format(Locale.getDefault(), strings.nextHeartInFormat, formatCountdownMMSS(secs)),
+                                text = String.format(Locale.US, strings.nextHeartInFormat, formatCountdownMMSS(secs)),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = CrispWhite,
                                 fontWeight = FontWeight.Bold
@@ -674,12 +658,12 @@ fun RewardedAdDialog(
         AdRewardType.HEART -> strings.adDialogSubtitleHeart
         AdRewardType.COINS -> strings.adDialogSubtitleCoins
         AdRewardType.DOUBLE_VICTORY_COINS -> String.format(
-            Locale.getDefault(),
+            Locale.US,
             strings.adDialogSubtitleDoubleCoinsFormat,
             adState.customRewardAmount
         )
         AdRewardType.SHOP_SHORTFALL_COINS -> String.format(
-            Locale.getDefault(),
+            Locale.US,
             strings.adDialogSubtitleShortfallFormat,
             adState.customRewardAmount
         )
@@ -696,7 +680,7 @@ fun RewardedAdDialog(
         AdRewardType.COINS -> strings.adClaimCoinsButton
         AdRewardType.DOUBLE_VICTORY_COINS,
         AdRewardType.SHOP_SHORTFALL_COINS -> String.format(
-            Locale.getDefault(),
+            Locale.US,
             strings.adClaimCustomCoinsFormat,
             adState.customRewardAmount
         )
@@ -820,7 +804,7 @@ fun RewardedAdDialog(
                     text = if (adState.canClaimReward) {
                         claimLabel
                     } else {
-                        String.format(Locale.getDefault(), strings.adSecondsLeftFormat, adState.remainingSeconds)
+                        String.format(Locale.US, strings.adSecondsLeftFormat, adState.remainingSeconds)
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (adState.canClaimReward) EmeraldMint else RadiantGold,
@@ -958,7 +942,7 @@ fun InterstitialAdDialog(
                         text = if (interstitialState.canDismiss) {
                             strings.interstitialContinueButton
                         } else {
-                            String.format(Locale.getDefault(), strings.adSecondsLeftFormat, interstitialState.remainingSeconds)
+                            String.format(Locale.US, strings.adSecondsLeftFormat, interstitialState.remainingSeconds)
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = if (interstitialState.canDismiss) Color(0xFF042619) else MutedLavender,

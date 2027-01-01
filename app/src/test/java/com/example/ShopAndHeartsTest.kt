@@ -24,7 +24,7 @@ class ShopAndHeartsTest {
             lastRegenMillis = 1_000_000L,
             nowMillis = 1_500_000L
         )
-        assertEquals(5, status.hearts)
+        assertEquals(3, status.hearts)
         assertTrue(status.isFull)
         assertFalse(status.isUnlimited)
         assertNull(status.secondsToNextHeart)
@@ -53,11 +53,11 @@ class ShopAndHeartsTest {
         val start = 10_000_000L
         val tenMinutesLater = start + 10L * 60L * 1000L
         val status = ShopCatalog.computeHeartsStatus(
-            storedHearts = 3,
+            storedHearts = 1,
             lastRegenMillis = start,
             nowMillis = tenMinutesLater
         )
-        assertEquals(3, status.hearts)
+        assertEquals(1, status.hearts)
         assertFalse(status.isFull)
         assertEquals(5 * 60, status.secondsToNextHeart)
         assertEquals(start, status.nextAnchorMillis)
@@ -68,11 +68,11 @@ class ShopAndHeartsTest {
         val start = 20_000_000L
         val twentyMinutesLater = start + 20L * 60L * 1000L
         val status = ShopCatalog.computeHeartsStatus(
-            storedHearts = 2,
+            storedHearts = 1,
             lastRegenMillis = start,
             nowMillis = twentyMinutesLater
         )
-        assertEquals(3, status.hearts)
+        assertEquals(2, status.hearts)
         assertEquals(10 * 60, status.secondsToNextHeart)
         assertEquals(start + interval, status.nextAnchorMillis)
     }

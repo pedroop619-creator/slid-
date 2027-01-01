@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -317,7 +316,7 @@ private fun MilestoneChestProgressCard(
                     text = if (ready) {
                         strings.milestoneReadyTapLabel
                     } else {
-                        String.format(Locale.getDefault(), strings.milestoneProgressFormat, completedCount.coerceAtMost(milestoneTarget), milestoneTarget)
+                        String.format(Locale.US, strings.milestoneProgressFormat, completedCount.coerceAtMost(milestoneTarget), milestoneTarget)
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (ready) RadiantGold else CrispWhite,
@@ -388,25 +387,23 @@ private fun WorldLevelTile3D(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = diffColor.copy(alpha = if (isUnlocked) 0.22f else 0.10f)
+            ) {
+                Text(
+                    text = difficultyLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isUnlocked) diffColor else diffColor.copy(alpha = 0.45f),
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = diffColor.copy(alpha = if (isUnlocked) 0.22f else 0.10f)
-                ) {
-                    Text(
-                        text = difficultyLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isUnlocked) diffColor else diffColor.copy(alpha = 0.45f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
-
+                if (isUnlocked && !level.isTimed) Spacer(Modifier.size(14.dp))
                 if (level.isTimed) {
                     Icon(
                         imageVector = Icons.Filled.Timer,
@@ -422,18 +419,18 @@ private fun WorldLevelTile3D(
                         modifier = Modifier.size(13.dp)
                     )
                 }
+                Text(
+                    text = level.number.toString(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = when {
+                        isCurrent -> Color(0xFFB8FFDA)
+                        isUnlocked -> CrispWhite
+                        else -> MutedLavender.copy(alpha = 0.45f)
+                    },
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(Modifier.size(14.dp))
             }
-
-            Text(
-                text = level.number.toString(),
-                style = MaterialTheme.typography.headlineSmall,
-                color = when {
-                    isCurrent -> Color(0xFFB8FFDA)
-                    isUnlocked -> CrispWhite
-                    else -> MutedLavender.copy(alpha = 0.45f)
-                },
-                fontWeight = FontWeight.ExtraBold
-            )
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -514,8 +511,7 @@ private fun AdMobWorldsBanner(
                         text = strings.bannerAdLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = CrispWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Text(
                         text = AdMobUnitIds.BANNER_WORLDS.takeLast(14),
