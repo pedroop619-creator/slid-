@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,6 +22,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +54,8 @@ import com.example.monetization.ShopTab
 import com.example.monetization.UsdBundleId
 import com.example.ui.GameScreen
 import com.example.ui.HomeScreen
-import com.example.ui.WorldsScreen
+import com.example.ui.WorldIslandsScreen
+import com.example.ui.WorldPathScreen
 import com.example.ui.components.AnimatedSplashScreen
 import com.example.ui.components.DailyLuckyWheelDialog
 import com.example.ui.components.InterstitialAdDialog
@@ -81,6 +86,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun SlideQuestApp() {
     val viewModel: SlideQuestViewModel = viewModel(
@@ -132,6 +138,7 @@ private fun SlideQuestApp() {
     val musicEnabled by viewModel.musicEnabled.collectAsStateWithLifecycle()
     val sfxEnabled by viewModel.sfxEnabled.collectAsStateWithLifecycle()
 
+    val worldMapState = rememberLazyGridState()
     var showSplash by rememberSaveable { mutableStateOf(true) }
     var portalBurstNonce by remember { mutableIntStateOf(0) }
     var previousScreenDepth by remember { mutableIntStateOf(0) }
@@ -165,109 +172,139 @@ private fun SlideQuestApp() {
                         onFinished = { showSplash = false }
                     )
                 } else {
-                    AnimatedContent(
-                        targetState = screen,
-                        transitionSpec = {
-                            if (!animateMotion) {
-                                fadeIn(tween(100)) togetherWith fadeOut(tween(100))
-                            } else {
-                                val forward = targetState.depth >= initialState.depth
-                                val openingMap = initialState is AppScreen.Home && targetState is AppScreen.Worlds
-                                val openingBoard = initialState is AppScreen.Worlds && targetState is AppScreen.Game
-                                val direction = if (forward) dirSign else -dirSign
-                                val duration = if (openingMap) 380 else 300
-                                val movement = tween<androidx.compose.ui.unit.IntOffset>(duration, easing = FastOutSlowInEasing)
-                                val opacity = tween<Float>(duration, easing = FastOutSlowInEasing)
-                                val enterScale = when {
-                                    openingMap -> 0.92f
-                                    openingBoard -> 0.90f
-                                    else -> 0.97f
+                    SharedTransitionLayout(Modifier.fillMaxSize()) {
+                        AnimatedContent(
+                            targetState = screen,
+                            transitionSpec = {
+                                val worldJourney = (initialState is AppScreen.Home && targetState is AppScreen.Worlds) ||
+                                    (initialState is AppScreen.Worlds && targetState is AppScreen.Home) ||
+                                    (initialState is AppScreen.Worlds && targetState is AppScreen.WorldPath) ||
+                                    (initialState is AppScreen.WorldPath && targetState is AppScreen.Worlds)
+                                if (!animateMotion) {
+                                    fadeIn(tween(100)) togetherWith fadeOut(tween(100))
+                                } else if (worldJourney) {
+                                    fadeIn(tween(durationMillis = 310, delayMillis = 90)) togetherWith
+                                        fadeOut(tween(durationMillis = 230))
+                                } else {
+                                    val forward = targetState.depth >= initialState.depth
+                                    val openingBoard = initialState is AppScreen.WorldPath && targetState is AppScreen.Game
+                                    val direction = if (forward) dirSign else -dirSign
+                                    val duration = 300
+                                    val movement = tween<androidx.compose.ui.unit.IntOffset>(duration, easing = FastOutSlowInEasing)
+                                    val opacity = tween<Float>(duration, easing = FastOutSlowInEasing)
+                                    val enterScale = when {
+                                        openingBoard -> 0.90f
+                                        else -> 0.97f
+                                    }
+                                    (slideInHorizontally(movement) { (it * 0.22f * direction).toInt() } +
+                                        scaleIn(opacity, initialScale = enterScale) +
+                                        fadeIn(tween(duration - 85, delayMillis = 65))) togetherWith
+                                        (slideOutHorizontally(movement) { (-it * 0.12f * direction).toInt() } +
+                                            scaleOut(opacity, targetScale = 0.98f) +
+                                            fadeOut(tween(140)))
                                 }
-                                (slideInHorizontally(movement) { (it * 0.22f * direction).toInt() } +
-                                    scaleIn(opacity, initialScale = enterScale) +
-                                    fadeIn(tween(duration - 85, delayMillis = 65))) togetherWith
-                                    (slideOutHorizontally(movement) { (-it * 0.12f * direction).toInt() } +
-                                        scaleOut(opacity, targetScale = if (openingMap) 1.05f else 0.98f) +
-                                        fadeOut(tween(140)))
+                            },
+                            label = "screen_navigation_transition"
+                        ) { activeScreen ->
+                            val visibility = this
+                            val sharedIslandArt: @Composable (Int) -> Modifier = { worldId ->
+                                if (animateMotion) {
+                                    Modifier.sharedBounds(
+                                        sharedContentState = rememberSharedContentState("world-island-$worldId"),
+                                        animatedVisibilityScope = visibility,
+                                        boundsTransform = { _, _ -> tween(510, easing = FastOutSlowInEasing) },
+                                        clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(18.dp))
+                                    )
+                                } else Modifier
                             }
-                        },
-                        label = "screen_slide_morph_transition"
-                    ) { activeScreen ->
-                    when (activeScreen) {
-                        AppScreen.Home -> {
-                            HomeScreen(
-                                language = language,
-                                localProgress = localProgress,
-                                selectedWorldId = selectedWorldId,
-                                selectedTheme = selectedTheme,
-                                musicEnabled = musicEnabled,
-                                sfxEnabled = sfxEnabled,
-                                highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
-                                freeWheelSpinReady = viewModel.isDailyFreeSpinAvailable(localProgress.settings),
-                                starterOfferAvailable = starterAvailable,
-                                topHudClearance = 70.dp,
-                                onPlayClick = viewModel::openWorlds,
-                                onOpenShop = { viewModel.openShop(ShopTab.BUNDLES) },
-                                onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
-                                onOpenDailyWheel = viewModel::openDailyWheel,
-                                onOpenPiggyBank = viewModel::openPiggyBank,
-                                onOpenStarterOffer = viewModel::openStarterOffer,
-                                onToggleMusic = viewModel::toggleMusic,
-                                onToggleSfx = viewModel::toggleSfx,
-                                onToggleLanguage = viewModel::toggleLanguage
-                            )
-                        }
+                            when (activeScreen) {
+                                AppScreen.Home -> {
+                                    HomeScreen(
+                                        language = language,
+                                        localProgress = localProgress,
+                                        selectedWorldId = selectedWorldId,
+                                        selectedTheme = selectedTheme,
+                                        musicEnabled = musicEnabled,
+                                        sfxEnabled = sfxEnabled,
+                                        highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
+                                        freeWheelSpinReady = viewModel.isDailyFreeSpinAvailable(localProgress.settings),
+                                        starterOfferAvailable = starterAvailable,
+                                        topHudClearance = 70.dp,
+                                        onPlayClick = viewModel::openWorlds,
+                                        onOpenShop = { viewModel.openShop(ShopTab.BUNDLES) },
+                                        onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
+                                        onOpenDailyWheel = viewModel::openDailyWheel,
+                                        onOpenPiggyBank = viewModel::openPiggyBank,
+                                        onOpenStarterOffer = viewModel::openStarterOffer,
+                                        onToggleMusic = viewModel::toggleMusic,
+                                        onToggleSfx = viewModel::toggleSfx,
+                                        onToggleLanguage = viewModel::toggleLanguage,
+                                        islandArtModifier = sharedIslandArt(1)
+                                    )
+                                }
 
-                        AppScreen.Worlds -> {
-                            WorldsScreen(
-                                language = language,
-                                localProgress = localProgress,
-                                selectedWorldId = selectedWorldId,
-                                highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
-                                milestoneTarget = viewModel.nextMilestoneTarget(localProgress),
-                                milestoneReady = viewModel.isMilestoneChestReady(localProgress),
-                                topHudClearance = 70.dp,
-                                onBack = viewModel::backToHome,
-                                onSelectWorld = viewModel::selectWorld,
-                                onOpenLevel = viewModel::openLevel,
-                                onOpenRemoveAds = { viewModel.openShop(ShopTab.BUNDLES) },
-                                onOpenMilestoneChest = viewModel::openMilestoneChestIfReady
-                            )
-                        }
+                                AppScreen.Worlds -> {
+                                    WorldIslandsScreen(
+                                        language = language,
+                                        completedLevels = localProgress.levels.keys,
+                                        state = worldMapState,
+                                        onBack = viewModel::backToHome,
+                                        onOpenWorld = viewModel::openWorld,
+                                        artModifier = sharedIslandArt
+                                    )
+                                }
 
-                        is AppScreen.Game -> {
-                            val bestRecord = localProgress.levels[activeScreen.levelNumber]
-                            GameScreen(
-                                language = language,
-                                puzzleState = puzzleState,
-                                heartsStatus = heartsStatus,
-                                winStreak = localProgress.settings.winStreak,
-                                bonusHints = localProgress.settings.bonusHints,
-                                extraTimeBoosters = localProgress.settings.extraTimeBoosters,
-                                isShopOpen = shopState.isOpen,
-                                isAdVisible = rewardedAdState.isVisible || interstitialAdState.isVisible,
-                                boardTheme = selectedTheme,
-                                musicEnabled = musicEnabled,
-                                sfxEnabled = sfxEnabled,
-                                bestRecord = bestRecord,
-                                topHudClearance = 70.dp,
-                                onBack = viewModel::exitToWorlds,
-                                onBlockMoved = viewModel::onBlockMoved,
-                                onUndo = viewModel::undoMove,
-                                onHint = viewModel::onHintClicked,
-                                onUseExtraTime = viewModel::useExtraTimeBooster,
-                                onRestart = viewModel::restartLevel,
-                                onNextLevel = { viewModel.openLevel(activeScreen.levelNumber + 1) },
-                                onDoubleVictoryCoinsAd = viewModel::watchAdToDoubleVictoryCoins,
-                                onRescueTwoMovesAd = viewModel::watchAdForLossRescue,
-                                onProtectStreakAd = viewModel::watchAdForStreakShield,
-                                onOpenShop = { viewModel.openShop(ShopTab.ITEMS) },
-                                onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
-                                onToggleMusic = viewModel::toggleMusic,
-                                onToggleSfx = viewModel::toggleSfx
-                            )
-                        }
-                    }
+                                is AppScreen.WorldPath -> {
+                                    WorldPathScreen(
+                                        language = language,
+                                        localProgress = localProgress,
+                                        worldId = activeScreen.worldId,
+                                        highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
+                                        milestoneTarget = viewModel.nextMilestoneTarget(localProgress),
+                                        milestoneReady = viewModel.isMilestoneChestReady(localProgress),
+                                        topHudClearance = 70.dp,
+                                        onBack = viewModel::backToWorldMap,
+                                        onOpenLevel = viewModel::openLevel,
+                                        onOpenRemoveAds = { viewModel.openShop(ShopTab.BUNDLES) },
+                                        onOpenMilestoneChest = viewModel::openMilestoneChestIfReady,
+                                        islandArtModifier = sharedIslandArt(activeScreen.worldId)
+                                    )
+                                }
+
+                                is AppScreen.Game -> {
+                                    val bestRecord = localProgress.levels[activeScreen.levelNumber]
+                                    GameScreen(
+                                        language = language,
+                                        puzzleState = puzzleState,
+                                        heartsStatus = heartsStatus,
+                                        winStreak = localProgress.settings.winStreak,
+                                        bonusHints = localProgress.settings.bonusHints,
+                                        extraTimeBoosters = localProgress.settings.extraTimeBoosters,
+                                        isShopOpen = shopState.isOpen,
+                                        isAdVisible = rewardedAdState.isVisible || interstitialAdState.isVisible,
+                                        boardTheme = selectedTheme,
+                                        musicEnabled = musicEnabled,
+                                        sfxEnabled = sfxEnabled,
+                                        bestRecord = bestRecord,
+                                        topHudClearance = 70.dp,
+                                        onBack = viewModel::exitToWorldPath,
+                                        onBlockMoved = viewModel::onBlockMoved,
+                                        onUndo = viewModel::undoMove,
+                                        onHint = viewModel::onHintClicked,
+                                        onUseExtraTime = viewModel::useExtraTimeBooster,
+                                        onRestart = viewModel::restartLevel,
+                                        onNextLevel = viewModel::advanceAfterVictory,
+                                        onDoubleVictoryCoinsAd = viewModel::watchAdToDoubleVictoryCoins,
+                                        onRescueTwoMovesAd = viewModel::watchAdForLossRescue,
+                                        onProtectStreakAd = viewModel::watchAdForStreakShield,
+                                        onOpenShop = { viewModel.openShop(ShopTab.ITEMS) },
+                                        onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
+                                        onToggleMusic = viewModel::toggleMusic,
+                                        onToggleSfx = viewModel::toggleSfx
+                                    )
+                                }
+                            }
+                            }
                     }
                 }
             }
@@ -284,7 +321,8 @@ private fun SlideQuestApp() {
                     onNavigateBack = {
                         when (screen) {
                             AppScreen.Worlds -> viewModel.backToHome()
-                            is AppScreen.Game -> viewModel.exitToWorlds()
+                            is AppScreen.WorldPath -> viewModel.backToWorldMap()
+                            is AppScreen.Game -> viewModel.exitToWorldPath()
                             AppScreen.Home -> Unit
                         }
                     },

@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,12 +50,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.local.LevelProgressEntity
 import com.example.engine.DifficultyTier
@@ -103,19 +107,19 @@ private fun difficultyBadgeColor(tier: DifficultyTier): Color = when (tier) {
  * and a non-intrusive bottom AdMob Banner (hidden forever once ads are removed).
  */
 @Composable
-fun WorldsScreen(
+fun WorldPathScreen(
     language: AppLanguage,
     localProgress: LocalProgressState,
-    selectedWorldId: Int,
+    worldId: Int,
     highestUnlockedLevel: Int,
     milestoneTarget: Int,
     milestoneReady: Boolean,
     topHudClearance: Dp = 70.dp,
     onBack: () -> Unit,
-    onSelectWorld: (Int) -> Unit,
     onOpenLevel: (Int) -> Unit,
     onOpenRemoveAds: () -> Unit,
-    onOpenMilestoneChest: () -> Unit
+    onOpenMilestoneChest: () -> Unit,
+    islandArtModifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
 
@@ -125,9 +129,11 @@ fun WorldsScreen(
 
     val levelsMap = localProgress.levels
     val completedCount = levelsMap.size
-    val selectedWorld = SlidePuzzleLevels.getWorld(selectedWorldId)
-    val worldLevels = remember(selectedWorldId) { SlidePuzzleLevels.levelsInWorld(selectedWorldId) }
+    val selectedWorld = SlidePuzzleLevels.getWorld(worldId)
+    val worldLevels = remember(worldId) { SlidePuzzleLevels.levelsInWorld(worldId) }
     val worldPalette = cartoonPaletteForWorld(selectedWorld.id)
+    val nextInWorld = worldLevels.firstOrNull { it.number !in levelsMap }
+        ?.number ?: selectedWorld.startLevel
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -156,7 +162,7 @@ fun WorldsScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                val gridColumns = if (maxWidth >= 560.dp) 6 else 3
+                val gridColumns = 3
                 val levelRows = remember(worldLevels, gridColumns) { worldLevels.chunked(gridColumns) }
 
                 LazyColumn(
@@ -172,60 +178,14 @@ fun WorldsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. Compact Progress Summary + Quick-Continue CTA (Hearts & Coins stay anchored above!)
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (language == AppLanguage.ARABIC) selectedWorld.nameAr else selectedWorld.nameEn,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = CrispWhite,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${strings.worldsHeader} • $completedCount/${SlidePuzzleLevels.TOTAL_LEVELS}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ElectricCyan,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            Button3D(
-                                topColor = Color(0xFF54FF9E),
-                                bottomColor = EmeraldMint,
-                                lipColor = Color(0xFF008542),
-                                borderColor = Color(0xFFB8FFDA),
-                                onClick = { onOpenLevel(highestUnlockedLevel) },
-                                cornerRadius = 15.dp,
-                                lipHeight = 4.dp,
-                                modifier = Modifier.testTag("worlds_continue_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color(0xFF2B1C00), modifier = Modifier.size(18.dp))
-                                    Text(
-                                        text = "#$highestUnlockedLevel",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color(0xFF2B1C00),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
+                        FloatingWorldDioramaCard(
+                            world = selectedWorld,
+                            language = language,
+                            nextPlayableLevelInWorld = nextInWorld,
+                            onEnterPortalLevel = onOpenLevel,
+                            artModifier = islandArtModifier
+                        )
                     }
 
                     // 2. 10-Level Milestone Treasure Chest Progress Bar
@@ -239,50 +199,43 @@ fun WorldsScreen(
                         )
                     }
 
-                    // 3. 10-World Cartoon Selector Ribbon + World Banner
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                SlidePuzzleLevels.worlds.forEach { world ->
-                                    val worldStars = (world.startLevel..world.endLevel).sumOf { lvl ->
-                                        levelsMap[lvl]?.stars ?: 0
-                                    }
-                                    WorldCartoonTabPill(
-                                        world = world,
-                                        language = language,
-                                        selected = world.id == selectedWorldId,
-                                        earnedStars = worldStars,
-                                        onClick = { onSelectWorld(world.id) }
-                                    )
-                                }
-                            }
-
-                            // Interactive Floating Multi-Island Diorama + Glowing Light Gate Portal
-                            val nextInWorld = highestUnlockedLevel.coerceIn(selectedWorld.startLevel, selectedWorld.endLevel)
-                            FloatingWorldDioramaCard(
-                                world = selectedWorld,
-                                language = language,
-                                nextPlayableLevelInWorld = nextInWorld,
-                                onEnterPortalLevel = onOpenLevel
-                            )
-                        }
+                        Text(
+                            text = strings.worldPathTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = CrispWhite,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                     }
 
                     // 4. 30-Level 3D Cartoon Grid (with 5/10/15 coin reward tags)
-                    items(
+                    itemsIndexed(
                         items = levelRows,
-                        key = { row -> "world_${selectedWorld.id}_row_${row.first().number}" }
-                    ) { rowLevels ->
+                        key = { _, row -> "world_${selectedWorld.id}_row_${row.first().number}" }
+                    ) { index, rowLevels ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth()
+                                .drawBehind {
+                                    val leading = size.width / 6f
+                                    val trailing = size.width - leading
+                                    val rtl = layoutDirection == LayoutDirection.Rtl
+                                    val entersRight = (index % 2 == 0) == rtl
+                                    val entry = if (entersRight) trailing else leading
+                                    val exit = if (entersRight) leading else trailing
+                                    val mid = size.height / 2f
+                                    val path = Path().apply {
+                                        moveTo(entry, if (index == 0) mid else -6.dp.toPx())
+                                        lineTo(entry, mid)
+                                        lineTo(exit, mid)
+                                        if (index < levelRows.lastIndex) lineTo(exit, size.height + 6.dp.toPx())
+                                    }
+                                    drawPath(path, worldPalette.accentGlow.copy(alpha = 0.52f),
+                                        style = Stroke(width = 3.dp.toPx()))
+                                },
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            rowLevels.forEach { level ->
+                            val orderedLevels = if (index % 2 == 0) rowLevels else rowLevels.asReversed()
+                            orderedLevels.forEach { level ->
                                 val record = levelsMap[level.number]
                                 val isUnlocked = level.number <= highestUnlockedLevel || record != null
                                 val isCurrent = level.number == highestUnlockedLevel
@@ -385,56 +338,6 @@ private fun MilestoneChestProgressCard(
                     trackColor = Color(0xFF100E2B)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun WorldCartoonTabPill(
-    world: PuzzleWorld,
-    language: AppLanguage,
-    selected: Boolean,
-    earnedStars: Int,
-    onClick: () -> Unit
-) {
-    val palette = cartoonPaletteForWorld(world.id)
-    Card3D(
-        topColor = if (selected) palette.skyTop else Color(0xFF282359),
-        bottomColor = if (selected) palette.skyMid else Color(0xFF19163D),
-        lipColor = Color(0xFF0B0920),
-        borderColor = if (selected) palette.accentGlow else SubtleOutline,
-        cornerRadius = 16.dp,
-        lipHeight = if (selected) 5.dp else 3.dp,
-        borderWidth = if (selected) 2.dp else 1.dp,
-        onClick = onClick,
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag("world_tab_${world.id}")
-    ) {
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 13.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(palette.accentGlow)
-            )
-            Text(
-                text = if (language == AppLanguage.ARABIC) world.nameAr else world.nameEn,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) CrispWhite else MutedLavender,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "★$earnedStars",
-                style = MaterialTheme.typography.labelMedium,
-                color = RadiantGold
-            )
         }
     }
 }

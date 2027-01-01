@@ -13,6 +13,23 @@ import org.junit.Test
 class SlidePuzzleLevelsTest {
 
     @Test
+    fun onlyTwilightGateStartsUnlockedAndEveryWorldRequiresAllEarlierLevels() {
+        assertEquals(listOf(1), SlidePuzzleLevels.unlockedWorlds(emptySet()).map { it.id })
+        assertEquals(listOf(1), SlidePuzzleLevels.unlockedWorlds((1..29).toSet()).map { it.id })
+        assertEquals(listOf(1, 2), SlidePuzzleLevels.unlockedWorlds((1..30).toSet()).map { it.id })
+        assertEquals(listOf(1, 2), SlidePuzzleLevels.unlockedWorlds((1..59).toSet()).map { it.id })
+        assertEquals(listOf(1, 2, 3), SlidePuzzleLevels.unlockedWorlds((1..60).toSet()).map { it.id })
+        assertEquals(10, SlidePuzzleLevels.unlockedWorlds((1..300).toSet()).size)
+    }
+
+    @Test
+    fun laterCompletionCannotUnlockAnIslandWhileAnEarlierLevelIsMissing() {
+        val progressWithGap = (1..90).toSet() - 12
+        val unlocked = SlidePuzzleLevels.unlockedWorlds(progressWithGap)
+        assertEquals(listOf(1), unlocked.map { it.id })
+    }
+
+    @Test
     fun all300LevelsAreValidSolvableAndMatchExactParMoves() {
         assertEquals(300, SlidePuzzleLevels.levels.size)
         for (level in SlidePuzzleLevels.levels) {

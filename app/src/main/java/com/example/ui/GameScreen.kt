@@ -1177,7 +1177,9 @@ private fun VictoryDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = strings.nextLevelButton,
+                                text = if (puzzleState.level.number % SlidePuzzleLevels.LEVELS_PER_WORLD == 0) {
+                                    strings.worldMapTitle
+                                } else strings.nextLevelButton,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color(0xFF2B1C00),
                                 fontWeight = FontWeight.ExtraBold

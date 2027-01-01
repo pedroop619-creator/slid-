@@ -102,7 +102,8 @@ fun HomeScreen(
     onOpenStarterOffer: () -> Unit,
     onToggleMusic: () -> Unit,
     onToggleSfx: () -> Unit,
-    onToggleLanguage: () -> Unit
+    onToggleLanguage: () -> Unit,
+    islandArtModifier: Modifier = Modifier
 ) {
     val strings = stringsFor(language)
     val levelsMap = localProgress.levels
@@ -237,7 +238,7 @@ fun HomeScreen(
                             painter = painterResource(R.drawable.slide_gate_island),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(164.dp)
+                            modifier = Modifier.fillMaxWidth().height(164.dp).then(islandArtModifier)
                         )
                         Text(
                             text = strings.appTitle,

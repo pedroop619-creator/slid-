@@ -61,8 +61,12 @@ sealed interface AppScreen {
         override val depth: Int = 1
     }
 
-    data class Game(val levelNumber: Int) : AppScreen {
+    data class WorldPath(val worldId: Int) : AppScreen {
         override val depth: Int = 2
+    }
+
+    data class Game(val levelNumber: Int) : AppScreen {
+        override val depth: Int = 3
     }
 }
 
@@ -300,7 +304,7 @@ class SlideQuestViewModel(
     }
 
     // -------------------------------------------------------------------------
-    // 3-Screen Navigation (Home Lobby <-> Worlds & Levels <-> 3D Game)
+    // Home, world islands, world path, and puzzle navigation
     // -------------------------------------------------------------------------
 
     fun openWorlds() {
@@ -318,12 +322,42 @@ class SlideQuestViewModel(
         audioEngine.setTrack(MusicTrack.MENU)
     }
 
-    fun selectWorld(worldId: Int) {
+    fun openWorld(worldId: Int) {
+        if (_screen.value != AppScreen.Worlds) return
+        val world = SlidePuzzleLevels.unlockedWorlds(localProgress.value.levels.keys)
+            .firstOrNull { it.id == worldId } ?: return
         audioEngine.playSfx(SoundEffect.UI_CLICK)
-        _selectedWorldId.value = worldId.coerceIn(1, SlidePuzzleLevels.worlds.size)
+        _selectedWorldId.value = world.id
+        _screen.value = AppScreen.WorldPath(world.id)
+    }
+
+    fun backToWorldMap() {
+        audioEngine.playSfx(SoundEffect.NAV_BACK)
+        _screen.value = AppScreen.Worlds
+        audioEngine.setTrack(MusicTrack.MENU)
+    }
+
+    fun advanceAfterVictory() {
+        val game = _screen.value as? AppScreen.Game ?: return
+        val current = _puzzleState.value
+        if (!current.isSolved || !current.isRewardFinalized || game.levelNumber != current.level.number) return
+        val world = SlidePuzzleLevels.getWorld(current.level.worldId)
+        if (game.levelNumber < world.endLevel) {
+            openLevel(game.levelNumber + 1)
+        } else if (game.levelNumber < SlidePuzzleLevels.TOTAL_LEVELS) {
+            leavePuzzle(AppScreen.Worlds)
+        }
     }
 
     fun openLevel(levelNumber: Int) {
+        if (levelNumber !in 1..SlidePuzzleLevels.TOTAL_LEVELS) return
+        val level = SlidePuzzleLevels.getLevel(levelNumber)
+        val progress = localProgress.value
+        if (SlidePuzzleLevels.unlockedWorlds(progress.levels.keys).none { it.id == level.worldId }) return
+        val current = _puzzleState.value
+        val advancingFromCommittedWin = _screen.value == AppScreen.Game(levelNumber - 1) &&
+            current.isSolved && current.isRewardFinalized && current.level.worldId == level.worldId
+        if (levelNumber > highestUnlockedLevel(progress) && !advancingFromCommittedWin) return
         val currentHearts = _heartsStatus.value
         if (!currentHearts.isUnlimited && currentHearts.hearts <= 0) {
             audioEngine.playSfx(SoundEffect.TIME_UP)
@@ -380,7 +414,11 @@ class SlideQuestViewModel(
         }
     }
 
-    fun exitToWorlds() {
+    fun exitToWorldPath() {
+        leavePuzzle(AppScreen.WorldPath(_puzzleState.value.level.worldId))
+    }
+
+    private fun leavePuzzle(destination: AppScreen) {
         val currentPuzzle = _puzzleState.value
         if (currentPuzzle.isTimeExpired && !currentPuzzle.streakProtected) {
             viewModelScope.launch { repository.resetWinStreak() }
@@ -393,14 +431,14 @@ class SlideQuestViewModel(
             pendingInterstitialReason = null
             showInterstitialThen(queuedReason) {
                 audioEngine.playSfx(SoundEffect.NAV_BACK)
-                _screen.value = AppScreen.Worlds
+                _screen.value = destination
                 audioEngine.setTrack(MusicTrack.MENU)
             }
             return
         }
 
         audioEngine.playSfx(SoundEffect.NAV_BACK)
-        _screen.value = AppScreen.Worlds
+        _screen.value = destination
         audioEngine.setTrack(MusicTrack.MENU)
     }
 
@@ -1182,7 +1220,8 @@ class SlideQuestViewModel(
     fun highestUnlockedLevel(progress: LocalProgressState): Int {
         val fromSettings = progress.settings.highestUnlockedLevel
         val fromCompleted = (progress.levels.keys.maxOrNull() ?: 0) + 1
-        return maxOf(1, fromSettings, fromCompleted).coerceAtMost(SlidePuzzleLevels.TOTAL_LEVELS)
+        val lastOpenLevel = SlidePuzzleLevels.unlockedWorlds(progress.levels.keys).last().endLevel
+        return maxOf(1, fromSettings, fromCompleted).coerceAtMost(lastOpenLevel)
     }
 
     override fun onCleared() {

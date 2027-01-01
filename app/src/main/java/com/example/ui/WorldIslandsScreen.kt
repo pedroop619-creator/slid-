@@ -1,0 +1,125 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.engine.SlidePuzzleLevels
+import com.example.ui.components.Card3D
+import com.example.ui.components.CartoonWorldBackdrop
+import com.example.ui.components.WorldIslandArt
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.stringsFor
+import com.example.ui.theme.CrispWhite
+import com.example.ui.theme.EmeraldMint
+import com.example.ui.theme.MutedLavender
+import com.example.ui.theme.NightIndigoBg
+import com.example.ui.theme.SubtleOutline
+
+@Composable
+fun WorldIslandsScreen(
+    language: AppLanguage,
+    completedLevels: Set<Int>,
+    state: LazyGridState,
+    onBack: () -> Unit,
+    onOpenWorld: (Int) -> Unit,
+    artModifier: @Composable (Int) -> Modifier
+) {
+    BackHandler(onBack = onBack)
+    val strings = stringsFor(language)
+    val unlocked = SlidePuzzleLevels.unlockedWorlds(completedLevels).map { it.id }.toSet()
+    Scaffold(
+        containerColor = NightIndigoBg,
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { innerPadding ->
+        Box(Modifier.fillMaxSize().testTag("world_islands_screen")) {
+            CartoonWorldBackdrop(1, Modifier.fillMaxSize(), scrimAlpha = 0.28f)
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 154.dp),
+                state = state,
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 82.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(SlidePuzzleLevels.worlds, key = { it.id }) { world ->
+                    val open = world.id in unlocked
+                    val completed = (world.startLevel..world.endLevel).count { it in completedLevels }
+                    val name = if (language == AppLanguage.ARABIC) world.nameAr else world.nameEn
+                    Card3D(
+                        topColor = Color(0xFF2C265B),
+                        bottomColor = NightIndigoBg,
+                        lipColor = Color(0xFF100D2E),
+                        borderColor = if (open) EmeraldMint.copy(alpha = 0.76f) else SubtleOutline,
+                        cornerRadius = 22.dp,
+                        onClick = { onOpenWorld(world.id) },
+                        enabled = open,
+                        modifier = Modifier.fillMaxWidth().testTag("world_island_${world.id}")
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Box(Modifier.fillMaxWidth().height(122.dp)) {
+                                WorldIslandArt(world.id, Modifier.fillMaxSize().then(artModifier(world.id)))
+                                if (!open) {
+                                    Box(Modifier.fillMaxSize().background(NightIndigoBg.copy(alpha = 0.50f)))
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = CrispWhite,
+                                        modifier = Modifier.align(Alignment.Center).size(27.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = name,
+                                    color = CrispWhite,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (open) "\u2066$completed / ${world.endLevel - world.startLevel + 1}\u2069"
+                                            else strings.lockedWorldLabel,
+                                        color = if (open) EmeraldMint else MutedLavender,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

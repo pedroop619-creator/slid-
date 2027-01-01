@@ -221,6 +221,13 @@ object SlidePuzzleLevels {
     fun getWorld(worldId: Int): PuzzleWorld =
         worlds.firstOrNull { it.id == worldId } ?: worlds.first()
 
+    fun unlockedWorlds(completedLevels: Set<Int>): List<PuzzleWorld> {
+        val firstUnfinishedLevel = (1..TOTAL_LEVELS).firstOrNull { it !in completedLevels }
+        return if (firstUnfinishedLevel == null) worlds else worlds.takeWhile {
+            it.startLevel <= firstUnfinishedLevel
+        }
+    }
+
     fun levelsInWorld(worldId: Int): List<PuzzleLevel> {
         val world = getWorld(worldId)
         val all = levels

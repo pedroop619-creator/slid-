@@ -198,7 +198,7 @@ fun SharedAnchoredTopHud(
                         }
                     }
 
-                    AppScreen.Worlds -> {
+                    AppScreen.Worlds, is AppScreen.WorldPath -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -215,7 +215,7 @@ fun SharedAnchoredTopHud(
                                 )
                             }
                             Text(
-                                text = strings.worldsScreenTitle,
+                                text = if (active is AppScreen.WorldPath) strings.worldPathTitle else strings.worldMapTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = RadiantGold,
                                 fontWeight = FontWeight.ExtraBold,
