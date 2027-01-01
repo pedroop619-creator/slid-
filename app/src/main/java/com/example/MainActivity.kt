@@ -5,9 +5,37 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -15,9 +43,24 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.SlideProgressRepository
 import com.example.data.local.SlideQuestDatabase
 import com.example.engine.SlidePuzzleLevels
+import com.example.monetization.ShopCatalog
+import com.example.monetization.ShopTab
+import com.example.monetization.UsdBundleId
 import com.example.ui.GameScreen
 import com.example.ui.HomeScreen
-import com.example.ui.components.ThemeStudioDialog
+import com.example.ui.WorldsScreen
+import com.example.ui.components.AnimatedSplashScreen
+import com.example.ui.components.DailyLuckyWheelDialog
+import com.example.ui.components.InterstitialAdDialog
+import com.example.ui.components.LightGatePortalOverlay
+import com.example.ui.components.MilestoneChestDialog
+import com.example.ui.components.OutOfHeartsDialog
+import com.example.ui.components.PiggyBankDialog
+import com.example.ui.components.RewardedAdDialog
+import com.example.ui.components.SharedAnchoredTopHud
+import com.example.ui.components.ShopDialog
+import com.example.ui.components.StarterFlashOfferDialog
+import com.example.ui.i18n.stringsFor
 import com.example.ui.theme.SlideQuestTheme
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.SlideQuestViewModel
@@ -52,62 +95,304 @@ private fun SlideQuestApp() {
         }
     )
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.onAppForegroundChanged(true)
+                Lifecycle.Event.ON_PAUSE -> viewModel.onAppForegroundChanged(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     val language by viewModel.language.collectAsStateWithLifecycle()
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val localProgress by viewModel.localProgress.collectAsStateWithLifecycle()
     val selectedWorldId by viewModel.selectedWorldId.collectAsStateWithLifecycle()
     val puzzleState by viewModel.puzzleState.collectAsStateWithLifecycle()
     val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
+    val interstitialAdState by viewModel.interstitialAdState.collectAsStateWithLifecycle()
     val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
-    val isThemeStudioOpen by viewModel.isThemeStudioOpen.collectAsStateWithLifecycle()
+    val shopState by viewModel.shopState.collectAsStateWithLifecycle()
+    val showOutOfHeartsDialog by viewModel.showOutOfHeartsDialog.collectAsStateWithLifecycle()
+    val showPiggyBankDialog by viewModel.showPiggyBankDialog.collectAsStateWithLifecycle()
+    val showStarterOfferDialog by viewModel.showStarterOfferDialog.collectAsStateWithLifecycle()
+    val dailyWheelState by viewModel.dailyWheelState.collectAsStateWithLifecycle()
+    val milestoneChestState by viewModel.milestoneChestState.collectAsStateWithLifecycle()
+    val heartsStatus by viewModel.heartsStatus.collectAsStateWithLifecycle()
+    val authoritativeCoins by viewModel.authoritativeCoins.collectAsStateWithLifecycle()
+    val isCoinsReady by viewModel.isCoinsReady.collectAsStateWithLifecycle()
+    val musicEnabled by viewModel.musicEnabled.collectAsStateWithLifecycle()
+    val sfxEnabled by viewModel.sfxEnabled.collectAsStateWithLifecycle()
+
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    var portalBurstNonce by remember { mutableIntStateOf(0) }
+    var previousScreenDepth by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(screen) {
+        if (screen is AppScreen.Game && previousScreenDepth < screen.depth) {
+            portalBurstNonce++
+        }
+        previousScreenDepth = screen.depth
+    }
+
     val totalStars = localProgress.levels.values.sumOf { it.stars }
+    val strings = stringsFor(language)
+    val starterAvailable = viewModel.isStarterOfferAvailable(localProgress)
+    val unlimitedAdReady = viewModel.isUnlimitedHeartsAdReadyNow()
 
     SlideQuestTheme(language = language) {
-        when (val activeScreen = screen) {
-            AppScreen.Home -> {
-                HomeScreen(
-                    language = language,
-                    localProgress = localProgress,
-                    selectedWorldId = selectedWorldId,
-                    selectedTheme = selectedTheme,
-                    highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
-                    onSelectWorld = viewModel::selectWorld,
-                    onOpenLevel = viewModel::openLevel,
-                    onOpenThemes = viewModel::openThemeStudio,
-                    onToggleLanguage = viewModel::toggleLanguage
-                )
+        val layoutDirection = LocalLayoutDirection.current
+        val dirSign = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            Crossfade(
+                targetState = showSplash,
+                animationSpec = tween(durationMillis = 360),
+                label = "splash_crossfade"
+            ) { splashActive ->
+                if (splashActive) {
+                    AnimatedSplashScreen(
+                        language = language,
+                        theme = selectedTheme,
+                        onFinished = { showSplash = false }
+                    )
+                } else {
+                    // PowerPoint-style Slide & Morph transitions (Zoom into Island + Light Gate Portal dive)
+                    AnimatedContent(
+                        targetState = screen,
+                        transitionSpec = {
+                            val forward = targetState.depth >= initialState.depth
+                            val zoomingIntoWorlds = initialState is AppScreen.Home && targetState is AppScreen.Worlds
+                            val enterOffset = if (forward) dirSign else -dirSign
+                            val exitOffset = -enterOffset
+                            val animSpec = tween<androidx.compose.ui.unit.IntOffset>(
+                                durationMillis = 390,
+                                easing = FastOutSlowInEasing
+                            )
+                            val fadeSpec = tween<Float>(durationMillis = 310, easing = FastOutSlowInEasing)
+                            val enterScale = if (zoomingIntoWorlds) 0.86f else 0.92f
+                            val exitScale = if (zoomingIntoWorlds) 1.16f else 0.93f
+
+                            (slideInHorizontally(animationSpec = animSpec) { fullW -> (fullW * 0.85f * enterOffset).toInt() } +
+                                scaleIn(animationSpec = fadeSpec, initialScale = enterScale) +
+                                fadeIn(animationSpec = fadeSpec)) togetherWith
+                                (slideOutHorizontally(animationSpec = animSpec) { fullW -> (fullW * 0.36f * exitOffset).toInt() } +
+                                    scaleOut(animationSpec = fadeSpec, targetScale = exitScale) +
+                                    fadeOut(animationSpec = fadeSpec))
+                        },
+                        label = "screen_slide_morph_transition"
+                    ) { activeScreen ->
+                    when (activeScreen) {
+                        AppScreen.Home -> {
+                            HomeScreen(
+                                language = language,
+                                localProgress = localProgress,
+                                selectedWorldId = selectedWorldId,
+                                selectedTheme = selectedTheme,
+                                musicEnabled = musicEnabled,
+                                sfxEnabled = sfxEnabled,
+                                highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
+                                freeWheelSpinReady = viewModel.isDailyFreeSpinAvailable(localProgress.settings),
+                                starterOfferAvailable = starterAvailable,
+                                topHudClearance = 70.dp,
+                                onPlayClick = viewModel::openWorlds,
+                                onOpenShop = { viewModel.openShop(ShopTab.BUNDLES) },
+                                onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
+                                onOpenDailyWheel = viewModel::openDailyWheel,
+                                onOpenPiggyBank = viewModel::openPiggyBank,
+                                onOpenStarterOffer = viewModel::openStarterOffer,
+                                onToggleMusic = viewModel::toggleMusic,
+                                onToggleSfx = viewModel::toggleSfx,
+                                onToggleLanguage = viewModel::toggleLanguage
+                            )
+                        }
+
+                        AppScreen.Worlds -> {
+                            WorldsScreen(
+                                language = language,
+                                localProgress = localProgress,
+                                selectedWorldId = selectedWorldId,
+                                highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
+                                milestoneTarget = viewModel.nextMilestoneTarget(localProgress),
+                                milestoneReady = viewModel.isMilestoneChestReady(localProgress),
+                                topHudClearance = 70.dp,
+                                onBack = viewModel::backToHome,
+                                onSelectWorld = viewModel::selectWorld,
+                                onOpenLevel = viewModel::openLevel,
+                                onOpenRemoveAds = { viewModel.openShop(ShopTab.BUNDLES) },
+                                onOpenMilestoneChest = viewModel::openMilestoneChestIfReady
+                            )
+                        }
+
+                        is AppScreen.Game -> {
+                            val bestRecord = localProgress.levels[activeScreen.levelNumber]
+                            GameScreen(
+                                language = language,
+                                puzzleState = puzzleState,
+                                heartsStatus = heartsStatus,
+                                winStreak = localProgress.settings.winStreak,
+                                bonusHints = localProgress.settings.bonusHints,
+                                extraTimeBoosters = localProgress.settings.extraTimeBoosters,
+                                isShopOpen = shopState.isOpen,
+                                isAdVisible = rewardedAdState.isVisible || interstitialAdState.isVisible,
+                                boardTheme = selectedTheme,
+                                musicEnabled = musicEnabled,
+                                sfxEnabled = sfxEnabled,
+                                bestRecord = bestRecord,
+                                topHudClearance = 70.dp,
+                                onBack = viewModel::exitToWorlds,
+                                onBlockMoved = viewModel::onBlockMoved,
+                                onUndo = viewModel::undoMove,
+                                onHint = viewModel::onHintClicked,
+                                onUseExtraTime = viewModel::useExtraTimeBooster,
+                                onRestart = viewModel::restartLevel,
+                                onNextLevel = { viewModel.openLevel(activeScreen.levelNumber + 1) },
+                                onDoubleVictoryCoinsAd = viewModel::watchAdToDoubleVictoryCoins,
+                                onRescueTwoMovesAd = viewModel::watchAdForLossRescue,
+                                onProtectStreakAd = viewModel::watchAdForStreakShield,
+                                onOpenShop = { viewModel.openShop(ShopTab.ITEMS) },
+                                onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
+                                onToggleMusic = viewModel::toggleMusic,
+                                onToggleSfx = viewModel::toggleSfx
+                            )
+                        }
+                    }
+                    }
+                }
             }
 
-            is AppScreen.Game -> {
-                val bestRecord = localProgress.levels[activeScreen.levelNumber]
-                GameScreen(
-                    language = language,
-                    puzzleState = puzzleState,
-                    rewardedAdState = rewardedAdState,
-                    boardTheme = selectedTheme,
-                    isThemeStudioOpen = isThemeStudioOpen,
-                    bestRecord = bestRecord,
-                    onBack = viewModel::exitToHome,
-                    onBlockMoved = viewModel::onBlockMoved,
-                    onUndo = viewModel::undoMove,
-                    onHint = viewModel::onHintClicked,
-                    onClaimAdHint = viewModel::claimRewardedAdHint,
-                    onDismissAd = viewModel::dismissRewardedAd,
-                    onRestart = viewModel::restartLevel,
-                    onNextLevel = { viewModel.openLevel(activeScreen.levelNumber + 1) },
-                    onOpenThemes = viewModel::openThemeStudio,
-                    onToggleLanguage = viewModel::toggleLanguage
+            // Anchored Shared Top HUD: keeps Hearts & Coins locked in place across Slide & Morph transitions!
+            if (!showSplash) {
+                SharedAnchoredTopHud(
+                    screen = screen,
+                    strings = strings,
+                    heartsStatus = heartsStatus,
+                    coins = authoritativeCoins,
+                    isCoinsReady = isCoinsReady,
+                    winStreak = localProgress.settings.winStreak,
+                    onNavigateBack = {
+                        when (screen) {
+                            AppScreen.Worlds -> viewModel.backToHome()
+                            is AppScreen.Game -> viewModel.exitToWorlds()
+                            AppScreen.Home -> Unit
+                        }
+                    },
+                    onOpenShop = {
+                        viewModel.openShop(
+                            if (screen is AppScreen.Home) ShopTab.BUNDLES else ShopTab.ITEMS
+                        )
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter)
                 )
+
+                // Light Gate Portal Energy Burst when diving from Worlds Map into a 6x6 Level
+                LightGatePortalOverlay(triggerNonce = portalBurstNonce)
             }
         }
 
-        if (isThemeStudioOpen) {
-            ThemeStudioDialog(
+        if (!showSplash && shopState.isOpen) {
+            ShopDialog(
                 language = language,
+                shopState = shopState,
+                settings = localProgress.settings,
+                authoritativeCoins = authoritativeCoins,
+                heartsStatus = heartsStatus,
                 totalStars = totalStars,
                 selectedTheme = selectedTheme,
-                onSelectTheme = viewModel::selectTheme,
-                onDismiss = viewModel::closeThemeStudio
+                unlimitedAdReady = unlimitedAdReady,
+                starterOfferAvailable = starterAvailable,
+                onSelectTab = viewModel::selectShopTab,
+                onPurchaseUsdBundle = viewModel::purchaseUsdBundle,
+                onPurchaseItem = viewModel::purchaseShopItem,
+                onSelectOrPurchaseTheme = viewModel::selectOrPurchaseTheme,
+                onWatchAdForUnlimitedOrHeart = viewModel::watchAdForUnlimitedOrHeart,
+                onWatchAdForCoins = viewModel::watchAdForCoins,
+                onWatchAdForHint = viewModel::watchAdForShopHint,
+                onWatchAdForShortfall = viewModel::watchAdForShopShortfall,
+                onOpenPiggyBank = viewModel::openPiggyBank,
+                onDismiss = viewModel::closeShop
+            )
+        }
+
+        if (!showSplash && showOutOfHeartsDialog) {
+            OutOfHeartsDialog(
+                strings = strings,
+                heartsStatus = heartsStatus,
+                unlimitedAdReady = unlimitedAdReady,
+                onOpenShop = { viewModel.openShop(ShopTab.ITEMS) },
+                onWatchAdForUnlimitedOrHeart = viewModel::watchAdForUnlimitedOrHeart,
+                onDismiss = viewModel::dismissOutOfHeartsDialog
+            )
+        }
+
+        if (!showSplash && showPiggyBankDialog) {
+            val piggyCooldown = ShopCatalog.piggyCooldownRemainingMillis(
+                lastPiggyBreakMillis = localProgress.settings.lastPiggyBreakMillis,
+                nowMillis = System.currentTimeMillis()
+            )
+            PiggyBankDialog(
+                strings = strings,
+                piggyCoins = localProgress.settings.piggyBankCoins,
+                cooldownRemainingMillis = piggyCooldown,
+                onBreakPiggyBank = { viewModel.purchaseUsdBundle(UsdBundleId.PIGGY_BANK) },
+                onDismiss = viewModel::closePiggyBank
+            )
+        }
+
+        if (!showSplash && showStarterOfferDialog) {
+            StarterFlashOfferDialog(
+                language = language,
+                strings = strings,
+                onBuyStarterOffer = { viewModel.purchaseUsdBundle(UsdBundleId.STARTER_FLASH) },
+                onDismiss = viewModel::closeStarterOffer
+            )
+        }
+
+        if (!showSplash && dailyWheelState.isOpen) {
+            DailyLuckyWheelDialog(
+                language = language,
+                strings = strings,
+                wheelState = dailyWheelState,
+                winStreak = localProgress.settings.winStreak,
+                freeSpinAvailable = viewModel.isDailyFreeSpinAvailable(localProgress.settings),
+                adSpinsRemaining = viewModel.dailyWheelAdSpinsRemaining(localProgress.settings),
+                onSpinFree = viewModel::spinDailyWheelFree,
+                onWatchAdSpin = viewModel::watchAdForWheelSpin,
+                onDismiss = viewModel::closeDailyWheel
+            )
+        }
+
+        if (!showSplash && milestoneChestState.isOpen) {
+            MilestoneChestDialog(
+                strings = strings,
+                chestState = milestoneChestState,
+                onClaimRegular = viewModel::claimMilestoneChestRegular,
+                onWatchAdDouble = viewModel::watchAdToDoubleMilestoneChest,
+                onDismiss = viewModel::closeMilestoneChest
+            )
+        }
+
+        if (!showSplash && rewardedAdState.isVisible) {
+            RewardedAdDialog(
+                strings = strings,
+                adState = rewardedAdState,
+                onClaimReward = viewModel::claimRewardedAdReward,
+                onDismiss = viewModel::dismissRewardedAd
+            )
+        }
+
+        if (!showSplash && interstitialAdState.isVisible) {
+            InterstitialAdDialog(
+                strings = strings,
+                interstitialState = interstitialAdState,
+                onContinue = viewModel::dismissInterstitial,
+                onRemoveAdsClick = viewModel::openRemoveAdsFromInterstitial
             )
         }
     }

@@ -126,7 +126,7 @@ fun SlideBoardCanvas(
                             height = innerGridSize + framePadding * 2 + 8.dp
                         )
                         .shadow(
-                            elevation = 8.dp,
+                            elevation = 12.dp,
                             shape = RoundedCornerShape(28.dp),
                             ambientColor = boardTheme.chassisGlowAmbient,
                             spotColor = boardTheme.chassisGlowSpot
@@ -496,10 +496,10 @@ private fun Draggable3DSlideBlock(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val liftPx = liftDpState.value.toPx()
-            val extrudeX = 4.5.dp.toPx()
-            val extrudeY = 6.5.dp.toPx()
-            val margin = 2.dp.toPx()
-            val corner = 12.dp.toPx()
+            val extrudeX = 5.dp.toPx()
+            val extrudeY = 7.dp.toPx()
+            val margin = 1.5.dp.toPx()
+            val corner = 13.dp.toPx()
 
             val deckW = (size.width - extrudeX - margin * 2).coerceAtLeast(12f)
             val deckH = (size.height - extrudeY - margin * 2).coerceAtLeast(12f)

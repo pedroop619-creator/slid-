@@ -40,22 +40,31 @@ fun DrawScope.drawSculpted3DBlock(
     pulseAlpha: Float = 1f,
     seed: Int = 0
 ) {
-    // 1. Soft 3D Cast Ground Shadow
+    // 1. Multi-layered Soft 3D Cast Drop Shadow (broad ambient + tight contact shadow)
     drawRoundRect(
-        color = Color.Black.copy(alpha = if (isDragging) 0.52f else 0.38f),
+        color = Color.Black.copy(alpha = if (isDragging) 0.28f else 0.22f),
         topLeft = Offset(
-            topLeftX + extrudeX + 2.dp.toPx() + liftPx * 0.5f,
-            topLeftY + extrudeY + 2.5.dp.toPx() + liftPx * 0.6f
+            topLeftX + extrudeX + 3.dp.toPx() + liftPx * 0.7f,
+            topLeftY + extrudeY + 4.dp.toPx() + liftPx * 0.85f
+        ),
+        size = Size(deckW, deckH),
+        cornerRadius = CornerRadius(corner + 1.dp.toPx(), corner + 1.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color.Black.copy(alpha = if (isDragging) 0.48f else 0.40f),
+        topLeft = Offset(
+            topLeftX + extrudeX * 0.85f + 1.2.dp.toPx() + liftPx * 0.35f,
+            topLeftY + extrudeY + 1.6.dp.toPx() + liftPx * 0.45f
         ),
         size = Size(deckW, deckH),
         cornerRadius = CornerRadius(corner, corner)
     )
 
-    // 2. 3D Extruded Side & Bottom Solid Volume Shell
+    // 2. Smooth Continuous Extruded 3D Volume Base (thick glossy bottom & right bevel walls)
     drawRoundRect(
         brush = Brush.linearGradient(
             colors = listOf(palette.rightWall, palette.bottomWall, palette.deepShadow),
-            start = Offset(topLeftX + deckW, topLeftY),
+            start = Offset(topLeftX + deckW * 0.9f, topLeftY),
             end = Offset(topLeftX, topLeftY + deckH + extrudeY)
         ),
         topLeft = Offset(topLeftX + extrudeX, topLeftY + extrudeY),
@@ -63,40 +72,59 @@ fun DrawScope.drawSculpted3DBlock(
         cornerRadius = CornerRadius(corner, corner)
     )
 
-    // Right wall connector prism
-    val rightBridge = Path().apply {
-        moveTo(topLeftX + deckW - corner * 0.35f, topLeftY + corner * 0.15f)
-        lineTo(topLeftX + deckW + extrudeX - corner * 0.35f, topLeftY + extrudeY + corner * 0.15f)
-        lineTo(topLeftX + deckW + extrudeX, topLeftY + extrudeY + deckH - corner * 0.5f)
-        lineTo(topLeftX + deckW, topLeftY + deckH - corner * 0.5f)
-        close()
-    }
-    drawPath(rightBridge, color = palette.rightWall)
+    // Intermediate extruded lip step for seamless curved 3D corners
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            colors = listOf(palette.rightWall, palette.bottomWall),
+            start = Offset(topLeftX + deckW, topLeftY),
+            end = Offset(topLeftX, topLeftY + deckH + extrudeY * 0.55f)
+        ),
+        topLeft = Offset(topLeftX + extrudeX * 0.5f, topLeftY + extrudeY * 0.52f),
+        size = Size(deckW, deckH),
+        cornerRadius = CornerRadius(corner, corner)
+    )
 
-    // Bottom wall connector prism
-    val bottomBridge = Path().apply {
-        moveTo(topLeftX + corner * 0.35f, topLeftY + deckH)
-        lineTo(topLeftX + extrudeX + corner * 0.35f, topLeftY + deckH + extrudeY)
-        lineTo(topLeftX + extrudeX + deckW - corner * 0.4f, topLeftY + deckH + extrudeY)
-        lineTo(topLeftX + deckW - corner * 0.4f, topLeftY + deckH)
-        close()
-    }
-    drawPath(bottomBridge, color = palette.bottomWall)
+    // Subtle dark base seam stroke separating extruded side from top cushion
+    drawRoundRect(
+        color = palette.deepShadow.copy(alpha = 0.55f),
+        topLeft = Offset(topLeftX + extrudeX, topLeftY + extrudeY),
+        size = Size(deckW, deckH),
+        cornerRadius = CornerRadius(corner, corner),
+        style = Stroke(width = 1.dp.toPx())
+    )
 
-    // 3. Elevated 3D Sculpted Top Face Base
+    // 3. Elevated 3D Sculpted Cushion Top Face
     drawRoundRect(
         brush = Brush.linearGradient(
             colors = if (texture == BlockTextureType.NEON_CIRCUIT && !isHero) {
-                listOf(palette.deepShadow, palette.bottomWall.copy(alpha = 0.92f), palette.deepShadow)
+                listOf(palette.deepShadow, palette.bottomWall.copy(alpha = 0.94f), palette.deepShadow)
             } else {
                 listOf(palette.faceLight, palette.faceBase, palette.rightWall)
             },
             start = Offset(topLeftX, topLeftY),
-            end = Offset(topLeftX + deckW, topLeftY + deckH)
+            end = Offset(topLeftX + deckW * 0.92f, topLeftY + deckH)
         ),
         topLeft = Offset(topLeftX, topLeftY),
         size = Size(deckW, deckH),
         cornerRadius = CornerRadius(corner, corner)
+    )
+
+    // Inner 3D Chamfered Bevel Frame (bright top-left catchlight + shaded bottom-right rim)
+    val chamferInset = 2.2.dp.toPx()
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isHero) 0.58f else 0.36f),
+                Color.Transparent,
+                palette.deepShadow.copy(alpha = 0.32f)
+            ),
+            start = Offset(topLeftX, topLeftY),
+            end = Offset(topLeftX + deckW, topLeftY + deckH)
+        ),
+        topLeft = Offset(topLeftX + chamferInset, topLeftY + chamferInset),
+        size = Size((deckW - chamferInset * 2).coerceAtLeast(4f), (deckH - chamferInset * 2).coerceAtLeast(4f)),
+        cornerRadius = CornerRadius((corner - chamferInset).coerceAtLeast(4f), (corner - chamferInset).coerceAtLeast(4f)),
+        style = Stroke(width = 1.6.dp.toPx())
     )
 
     // 4. Procedural Material Texture Clipped via Fast Hardware-Accelerated clipRect
@@ -231,13 +259,13 @@ private fun DrawScope.drawCrystalTexture(
     deckH: Float,
     corner: Float
 ) {
-    val bevelInset = 3.5.dp.toPx()
+    val bevelInset = 3.8.dp.toPx()
     drawRoundRect(
         brush = Brush.verticalGradient(
             colors = listOf(
-                palette.specularTop.copy(alpha = if (isHero) 0.56f else 0.38f),
+                palette.specularTop.copy(alpha = if (isHero) 0.65f else 0.46f),
                 Color.Transparent,
-                palette.bottomWall.copy(alpha = 0.25f)
+                palette.bottomWall.copy(alpha = 0.30f)
             ),
             startY = topLeftY + bevelInset,
             endY = topLeftY + deckH - bevelInset
@@ -247,12 +275,25 @@ private fun DrawScope.drawCrystalTexture(
         cornerRadius = CornerRadius((corner - 3.dp.toPx()).coerceAtLeast(4f), (corner - 3.dp.toPx()).coerceAtLeast(4f))
     )
 
-    // Glossy glass pill reflection
+    // Glossy molded candy-glass top highlight capsule + pinpoint specular dot
+    val pillH = (minOf(deckW, deckH) * 0.14f).coerceIn(3.dp.toPx(), 5.5.dp.toPx())
     drawRoundRect(
-        color = Color.White.copy(alpha = if (isHero) 0.52f else 0.35f),
-        topLeft = Offset(topLeftX + deckW * 0.12f, topLeftY + 4.dp.toPx()),
-        size = Size(deckW * 0.68f, 3.8.dp.toPx()),
-        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+        brush = Brush.horizontalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isHero) 0.72f else 0.50f),
+                Color.White.copy(alpha = if (isHero) 0.38f else 0.22f)
+            ),
+            startX = topLeftX + deckW * 0.10f,
+            endX = topLeftX + deckW * 0.78f
+        ),
+        topLeft = Offset(topLeftX + deckW * 0.10f, topLeftY + 3.8.dp.toPx()),
+        size = Size(deckW * 0.66f, pillH),
+        cornerRadius = CornerRadius(pillH, pillH)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = if (isHero) 0.85f else 0.60f),
+        radius = pillH * 0.42f,
+        center = Offset(topLeftX + deckW * 0.84f, topLeftY + 3.8.dp.toPx() + pillH * 0.5f)
     )
 }
 
@@ -613,46 +654,82 @@ private fun DrawScope.drawHeroPrismEmblem(
     deckH: Float,
     cy: Float
 ) {
-    val diamondR = (minOf(deckW, deckH) * 0.28f).coerceAtMost(15.dp.toPx())
-    val prismCenterX = topLeftX + deckW * 0.35f
+    val diamondR = (minOf(deckW, deckH) * 0.33f).coerceAtMost(18.dp.toPx())
+    val prismCenterX = topLeftX + deckW * 0.36f
 
+    // Radiant golden aura behind faceted hero gem
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x99FFF8C4), Color.Transparent),
+            center = Offset(prismCenterX, cy),
+            radius = diamondR * 1.45f
+        ),
+        radius = diamondR * 1.45f,
+        center = Offset(prismCenterX, cy)
+    )
+
+    // 4-facet beveled diamond gem + crown table
     val topFacet = Path().apply {
         moveTo(prismCenterX, cy - diamondR)
-        lineTo(prismCenterX + diamondR * 0.9f, cy)
+        lineTo(prismCenterX + diamondR * 0.92f, cy)
         lineTo(prismCenterX, cy)
         close()
     }
     val leftFacet = Path().apply {
         moveTo(prismCenterX, cy - diamondR)
-        lineTo(prismCenterX - diamondR * 0.9f, cy)
+        lineTo(prismCenterX - diamondR * 0.92f, cy)
         lineTo(prismCenterX, cy)
         close()
     }
     val bottomLeftFacet = Path().apply {
-        moveTo(prismCenterX - diamondR * 0.9f, cy)
+        moveTo(prismCenterX - diamondR * 0.92f, cy)
         lineTo(prismCenterX, cy + diamondR)
         lineTo(prismCenterX, cy)
         close()
     }
     val bottomRightFacet = Path().apply {
-        moveTo(prismCenterX + diamondR * 0.9f, cy)
+        moveTo(prismCenterX + diamondR * 0.92f, cy)
         lineTo(prismCenterX, cy + diamondR)
         lineTo(prismCenterX, cy)
         close()
     }
+    val innerTable = Path().apply {
+        moveTo(prismCenterX, cy - diamondR * 0.45f)
+        lineTo(prismCenterX + diamondR * 0.42f, cy)
+        lineTo(prismCenterX, cy + diamondR * 0.45f)
+        lineTo(prismCenterX - diamondR * 0.42f, cy)
+        close()
+    }
 
-    drawPath(leftFacet, color = palette.specularTop)
-    drawPath(topFacet, color = palette.faceLight)
+    drawPath(leftFacet, color = Color.White.copy(alpha = 0.92f))
+    drawPath(topFacet, color = palette.specularTop)
     drawPath(bottomLeftFacet, color = palette.rightWall)
     drawPath(bottomRightFacet, color = palette.bottomWall)
+    drawPath(innerTable, color = Color(0xFFFFFCE0).copy(alpha = 0.72f))
 
-    // Directional Exit Chevron
-    val arrowX = topLeftX + deckW * 0.72f
-    val chevSize = (minOf(deckW, deckH) * 0.21f).coerceAtMost(8.dp.toPx())
+    val gemOutline = Path().apply {
+        moveTo(prismCenterX, cy - diamondR)
+        lineTo(prismCenterX + diamondR * 0.92f, cy)
+        lineTo(prismCenterX, cy + diamondR)
+        lineTo(prismCenterX - diamondR * 0.92f, cy)
+        close()
+    }
+    drawPath(gemOutline, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = 1.2.dp.toPx()))
+
+    // Crisp 4-point star sparkle on top-left facet
+    val spX = prismCenterX - diamondR * 0.34f
+    val spY = cy - diamondR * 0.36f
+    val spR = (diamondR * 0.28f).coerceAtLeast(3.dp.toPx())
+    drawLine(Color.White, Offset(spX - spR, spY), Offset(spX + spR, spY), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
+    drawLine(Color.White, Offset(spX, spY - spR), Offset(spX, spY + spR), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
+
+    // Dual embossed exit directional chevron (> pointing to exit gate)
+    val arrowX = topLeftX + deckW * 0.74f
+    val chevSize = (minOf(deckW, deckH) * 0.21f).coerceAtMost(8.5.dp.toPx())
     val chevPath = Path().apply {
-        moveTo(arrowX - chevSize * 0.5f, cy - chevSize)
-        lineTo(arrowX + chevSize * 0.6f, cy)
-        lineTo(arrowX - chevSize * 0.5f, cy + chevSize)
+        moveTo(arrowX - chevSize * 0.45f, cy - chevSize)
+        lineTo(arrowX + chevSize * 0.65f, cy)
+        lineTo(arrowX - chevSize * 0.45f, cy + chevSize)
     }
     val chevronColor = if (texture == BlockTextureType.NEON_CIRCUIT) {
         palette.deepShadow
@@ -661,8 +738,13 @@ private fun DrawScope.drawHeroPrismEmblem(
     }
     drawPath(
         path = chevPath,
+        color = Color.White.copy(alpha = 0.45f),
+        style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round)
+    )
+    drawPath(
+        path = chevPath,
         color = chevronColor,
-        style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+        style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
     )
 }
 

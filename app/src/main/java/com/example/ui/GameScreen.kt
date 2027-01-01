@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,16 +30,15 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,13 +52,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -68,8 +66,19 @@ import com.example.data.local.LevelProgressEntity
 import com.example.engine.DifficultyTier
 import com.example.engine.SlidePuzzleEngine
 import com.example.engine.SlidePuzzleLevels
-import com.example.monetization.RewardedAdUiState
+import com.example.monetization.HeartsRegenStatus
+import com.example.ui.components.AudioQuickControls
+import com.example.ui.components.Button3D
+import com.example.ui.components.Card3D
+import com.example.ui.components.CartoonWorldBackdrop
+import com.example.ui.components.CoinsStatusPill
+import com.example.ui.components.HeartsStatusPill
+import com.example.ui.components.Icon3DChronoCube
+import com.example.ui.components.Icon3DCoin
+import com.example.ui.components.Icon3DPlayReward
+import com.example.ui.components.Icon3DShopVault
 import com.example.ui.components.SlideBoardCanvas
+import com.example.ui.components.formatCountdownMMSS
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.GameStrings
 import com.example.ui.i18n.stringsFor
@@ -82,7 +91,6 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedCardSurface
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.MutedLavender
-import com.example.ui.theme.NightIndigoBg
 import com.example.ui.theme.RadiantGold
 import com.example.ui.theme.SubtleOutline
 import com.example.ui.theme.SunsetTangerine
@@ -96,31 +104,35 @@ private fun difficultyAccentColor(tier: DifficultyTier): Color = when (tier) {
     DifficultyTier.LEGENDARY -> CoralFlame
 }
 
-private fun formatTimer(seconds: Int): String {
-    val safe = seconds.coerceAtLeast(0)
-    val mins = safe / 60
-    val secs = safe % 60
-    return String.format(Locale.US, "%d:%02d", mins, secs)
-}
-
 @Composable
 fun GameScreen(
     language: AppLanguage,
     puzzleState: ActivePuzzleState,
-    rewardedAdState: RewardedAdUiState,
+    heartsStatus: HeartsRegenStatus,
+    winStreak: Int,
+    bonusHints: Int,
+    extraTimeBoosters: Int,
+    isShopOpen: Boolean,
+    isAdVisible: Boolean,
     boardTheme: BoardTheme,
-    isThemeStudioOpen: Boolean,
+    musicEnabled: Boolean,
+    sfxEnabled: Boolean,
     bestRecord: LevelProgressEntity?,
+    topHudClearance: Dp = 70.dp,
     onBack: () -> Unit,
     onBlockMoved: (blockId: String, targetPos: Int) -> Unit,
     onUndo: () -> Unit,
     onHint: () -> Unit,
-    onClaimAdHint: () -> Unit,
-    onDismissAd: () -> Unit,
+    onUseExtraTime: () -> Unit,
     onRestart: () -> Unit,
     onNextLevel: () -> Unit,
+    onDoubleVictoryCoinsAd: () -> Unit,
+    onRescueTwoMovesAd: () -> Unit,
+    onProtectStreakAd: () -> Unit,
+    onOpenShop: () -> Unit,
     onOpenThemes: () -> Unit,
-    onToggleLanguage: () -> Unit
+    onToggleMusic: () -> Unit,
+    onToggleSfx: () -> Unit
 ) {
     BackHandler { onBack() }
 
@@ -130,56 +142,55 @@ fun GameScreen(
         moves = puzzleState.moves.coerceAtLeast(1),
         parMoves = puzzleState.level.parMoves
     )
-    val boardLocked = puzzleState.isTimeExpired || rewardedAdState.isVisible || isThemeStudioOpen
+    val boardLocked = puzzleState.isTimeExpired || isAdVisible || isShopOpen
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = boardTheme.screenBgMid,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            boardTheme.screenBgTop,
-                            boardTheme.screenBgMid,
-                            boardTheme.screenBgBottom
-                        )
-                    )
-                )
-                .padding(innerPadding)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Dynamic Per-World 3D Cartoon Backdrop behind the 3D puzzle board!
+            CartoonWorldBackdrop(
+                worldId = puzzleState.level.worldId,
+                scrimAlpha = 0.28f,
+                modifier = Modifier.fillMaxSize()
+            )
+
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(innerPadding)
+                    .padding(start = 14.dp, end = 14.dp, top = topHudClearance + 2.dp, bottom = 8.dp)
             ) {
                 val isWideLandscape = maxWidth > maxHeight + 120.dp
 
                 if (isWideLandscape) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
                             modifier = Modifier
-                                .weight(0.42f)
+                                .weight(0.43f)
                                 .fillMaxHeight(),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            GameTopHeader(
-                                language = language,
+                            GameControlStrip(
                                 strings = strings,
-                                levelNumber = puzzleState.level.number,
                                 worldName = if (language == AppLanguage.ARABIC) world.nameAr else world.nameEn,
                                 difficulty = puzzleState.level.difficulty,
                                 themeAccent = boardTheme.exitAccent,
-                                onBack = onBack,
+                                musicEnabled = musicEnabled,
+                                sfxEnabled = sfxEnabled,
+                                isTimed = puzzleState.remainingSeconds != null && !puzzleState.isSolved && !puzzleState.isTimeExpired,
+                                extraTimeBoosters = extraTimeBoosters,
                                 onOpenThemes = onOpenThemes,
-                                onToggleLanguage = onToggleLanguage
+                                onOpenShop = onOpenShop,
+                                onUseExtraTime = onUseExtraTime,
+                                onToggleMusic = onToggleMusic,
+                                onToggleSfx = onToggleSfx
                             )
                             StatsScoreBar(
                                 strings = strings,
@@ -188,7 +199,7 @@ fun GameScreen(
                                 bestMoves = bestRecord?.bestMoves,
                                 projectedStars = projectedStars,
                                 remainingSeconds = puzzleState.remainingSeconds,
-                                totalTimeLimitSeconds = puzzleState.level.timeLimitSeconds
+                                totalTimeLimitSeconds = puzzleState.totalTimeSeconds ?: puzzleState.level.timeLimitSeconds
                             )
                             GuidanceBanner(
                                 strings = strings,
@@ -200,6 +211,7 @@ fun GameScreen(
                                 canUndo = puzzleState.undoStack.isNotEmpty() && !puzzleState.isSolved && !puzzleState.isTimeExpired,
                                 isComputingHint = puzzleState.isComputingHint,
                                 freeHintAvailable = puzzleState.freeHintAvailable,
+                                bonusHints = bonusHints,
                                 isSolved = puzzleState.isSolved,
                                 isTimeExpired = puzzleState.isTimeExpired,
                                 onUndo = onUndo,
@@ -210,7 +222,7 @@ fun GameScreen(
 
                         Box(
                             modifier = Modifier
-                                .weight(0.58f)
+                                .weight(0.57f)
                                 .fillMaxHeight(),
                             contentAlignment = Alignment.Center
                         ) {
@@ -237,18 +249,22 @@ fun GameScreen(
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            GameTopHeader(
-                                language = language,
+                            GameControlStrip(
                                 strings = strings,
-                                levelNumber = puzzleState.level.number,
                                 worldName = if (language == AppLanguage.ARABIC) world.nameAr else world.nameEn,
                                 difficulty = puzzleState.level.difficulty,
                                 themeAccent = boardTheme.exitAccent,
-                                onBack = onBack,
+                                musicEnabled = musicEnabled,
+                                sfxEnabled = sfxEnabled,
+                                isTimed = puzzleState.remainingSeconds != null && !puzzleState.isSolved && !puzzleState.isTimeExpired,
+                                extraTimeBoosters = extraTimeBoosters,
                                 onOpenThemes = onOpenThemes,
-                                onToggleLanguage = onToggleLanguage
+                                onOpenShop = onOpenShop,
+                                onUseExtraTime = onUseExtraTime,
+                                onToggleMusic = onToggleMusic,
+                                onToggleSfx = onToggleSfx
                             )
                             StatsScoreBar(
                                 strings = strings,
@@ -257,16 +273,15 @@ fun GameScreen(
                                 bestMoves = bestRecord?.bestMoves,
                                 projectedStars = projectedStars,
                                 remainingSeconds = puzzleState.remainingSeconds,
-                                totalTimeLimitSeconds = puzzleState.level.timeLimitSeconds
+                                totalTimeLimitSeconds = puzzleState.totalTimeSeconds ?: puzzleState.level.timeLimitSeconds
                             )
                         }
 
-                        // Center Interactive 3D Board
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             SlideBoardCanvas(
@@ -295,6 +310,7 @@ fun GameScreen(
                                 canUndo = puzzleState.undoStack.isNotEmpty() && !puzzleState.isSolved && !puzzleState.isTimeExpired,
                                 isComputingHint = puzzleState.isComputingHint,
                                 freeHintAvailable = puzzleState.freeHintAvailable,
+                                bonusHints = bonusHints,
                                 isSolved = puzzleState.isSolved,
                                 isTimeExpired = puzzleState.isTimeExpired,
                                 onUndo = onUndo,
@@ -308,11 +324,12 @@ fun GameScreen(
         }
     }
 
-    if (puzzleState.isSolved) {
+    if (puzzleState.isSolved && puzzleState.isRewardFinalized) {
         VictoryDialog(
             strings = strings,
             puzzleState = puzzleState,
             hasNextLevel = puzzleState.level.number < SlidePuzzleLevels.TOTAL_LEVELS,
+            onDoubleCoinsAd = onDoubleVictoryCoinsAd,
             onNextLevel = onNextLevel,
             onReplay = onRestart,
             onAllLevels = onBack
@@ -320,32 +337,34 @@ fun GameScreen(
     } else if (puzzleState.isTimeExpired) {
         TimeUpDialog(
             strings = strings,
+            heartsStatus = heartsStatus,
+            winStreak = winStreak,
+            lostHeart = puzzleState.lostHeartOnTimeUp,
+            streakProtected = puzzleState.streakProtected,
+            onRescueTwoMovesAd = onRescueTwoMovesAd,
+            onProtectStreakAd = onProtectStreakAd,
             onTryAgain = onRestart,
+            onOpenShop = onOpenShop,
             onAllLevels = onBack
-        )
-    }
-
-    if (rewardedAdState.isVisible) {
-        RewardedAdDialog(
-            strings = strings,
-            adState = rewardedAdState,
-            onClaimHint = onClaimAdHint,
-            onDismiss = onDismissAd
         )
     }
 }
 
 @Composable
-private fun GameTopHeader(
-    language: AppLanguage,
+private fun GameControlStrip(
     strings: GameStrings,
-    levelNumber: Int,
     worldName: String,
     difficulty: DifficultyTier,
     themeAccent: Color,
-    onBack: () -> Unit,
+    musicEnabled: Boolean,
+    sfxEnabled: Boolean,
+    isTimed: Boolean,
+    extraTimeBoosters: Int,
     onOpenThemes: () -> Unit,
-    onToggleLanguage: () -> Unit
+    onOpenShop: () -> Unit,
+    onUseExtraTime: () -> Unit,
+    onToggleMusic: () -> Unit,
+    onToggleSfx: () -> Unit
 ) {
     val diffColor = difficultyAccentColor(difficulty)
     Row(
@@ -353,50 +372,49 @@ private fun GameTopHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.testTag("game_back_button")
+        // Start: World Name + Difficulty Pill (clean, never overlaps anchored HUD!)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = strings.backContentDescription,
-                tint = CrispWhite,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = diffColor.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, diffColor.copy(alpha = 0.72f))
             ) {
                 Text(
-                    text = "${strings.levelLabel} $levelNumber",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = RadiantGold
+                    text = strings.difficultyLabel(difficulty),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = diffColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                 )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = diffColor.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, diffColor.copy(alpha = 0.65f))
-                ) {
-                    Text(
-                        text = strings.difficultyLabel(difficulty),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = diffColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
             }
             Text(
                 text = worldName,
                 style = MaterialTheme.typography.labelMedium,
-                color = ElectricCyan
+                color = ElectricCyan,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // End: Audio + Skins + Timed Booster / Shop Quick Pill
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            AudioQuickControls(
+                strings = strings,
+                musicEnabled = musicEnabled,
+                sfxEnabled = sfxEnabled,
+                onToggleMusic = onToggleMusic,
+                onToggleSfx = onToggleSfx
+            )
             IconButton(
                 onClick = onOpenThemes,
                 modifier = Modifier.testTag("game_themes_button")
@@ -405,19 +423,71 @@ private fun GameTopHeader(
                     imageVector = Icons.Filled.Palette,
                     contentDescription = strings.themesButtonLabel,
                     tint = themeAccent,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
-            IconButton(
-                onClick = onToggleLanguage,
-                modifier = Modifier.testTag("game_language_toggle")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Language,
-                    contentDescription = if (language == AppLanguage.ARABIC) "Switch to English" else "التبديل للعربية",
-                    tint = ElectricCyan,
-                    modifier = Modifier.size(22.dp)
-                )
+            if (isTimed) {
+                Card3D(
+                    topColor = Color(0xFF4F301B),
+                    bottomColor = Color(0xFF2E1B0E),
+                    lipColor = Color(0xFF170D06),
+                    borderColor = SunsetTangerine.copy(alpha = 0.85f),
+                    cornerRadius = 13.dp,
+                    lipHeight = 3.dp,
+                    onClick = onUseExtraTime,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("extra_time_booster_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon3DChronoCube(modifier = Modifier.size(18.dp))
+                        Text(
+                            text = String.format(Locale.getDefault(), strings.extraTimeButtonFormat, extraTimeBoosters),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrispWhite,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            } else {
+                Card3D(
+                    topColor = Color(0xFF3E3068),
+                    bottomColor = Color(0xFF231B45),
+                    lipColor = Color(0xFF110D26),
+                    borderColor = RadiantGold.copy(alpha = 0.72f),
+                    cornerRadius = 13.dp,
+                    lipHeight = 3.dp,
+                    onClick = onOpenShop,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("game_shop_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon3DShopVault(modifier = Modifier.size(18.dp))
+                        Text(
+                            text = strings.shopButtonLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrispWhite,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
     }
@@ -436,18 +506,18 @@ private fun StatsScoreBar(
     val isUrgent = remainingSeconds != null && remainingSeconds <= 10
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = DeepSpaceSurface,
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xDD141236),
         border = BorderStroke(
-            width = if (isUrgent) 1.5.dp else 1.dp,
+            width = if (isUrgent) 1.6.dp else 1.dp,
             color = if (isUrgent) CoralFlame else SubtleOutline
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -467,8 +537,8 @@ private fun StatsScoreBar(
                     Surface(
                         modifier = Modifier.testTag("level_timer_badge"),
                         shape = RoundedCornerShape(12.dp),
-                        color = timerAccent.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, timerAccent.copy(alpha = 0.75f))
+                        color = timerAccent.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, timerAccent.copy(alpha = 0.8f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -482,7 +552,7 @@ private fun StatsScoreBar(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = formatTimer(remainingSeconds),
+                                text = formatCountdownMMSS(remainingSeconds),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (isUrgent) CoralFlame else CrispWhite,
                                 fontWeight = FontWeight.Bold
@@ -525,17 +595,8 @@ private fun StatsScoreBar(
 @Composable
 private fun MetricColumn(label: String, value: String, accent: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MutedLavender
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            color = accent,
-            fontWeight = FontWeight.Bold
-        )
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MutedLavender)
+        Text(text = value, style = MaterialTheme.typography.titleMedium, color = accent, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -551,15 +612,15 @@ private fun GuidanceBanner(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = accent.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+            color = accent.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
         ) {
             Text(
                 text = if (hasActiveHint) strings.hintActiveMessage else strings.tutorialBanner,
                 style = MaterialTheme.typography.bodySmall,
                 color = CrispWhite,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
             )
         }
     }
@@ -571,12 +632,24 @@ private fun GameActionRow(
     canUndo: Boolean,
     isComputingHint: Boolean,
     freeHintAvailable: Boolean,
+    bonusHints: Int,
     isSolved: Boolean,
     isTimeExpired: Boolean,
     onUndo: () -> Unit,
     onHint: () -> Unit,
     onRestart: () -> Unit
 ) {
+    val (hintIcon, hintLabel, hintAccent, hintEmphasized) = when {
+        freeHintAvailable -> Quad(Icons.Filled.Lightbulb, strings.hintFreeLabel, ElectricCyan, false)
+        bonusHints > 0 -> Quad(
+            Icons.Filled.Lightbulb,
+            String.format(Locale.getDefault(), strings.hintTokenFormat, bonusHints),
+            EmeraldMint,
+            false
+        )
+        else -> Quad(Icons.Filled.OndemandVideo, strings.hintWatchAdLabel, RadiantGold, true)
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -593,12 +666,12 @@ private fun GameActionRow(
                 .testTag("undo_button")
         )
         TactileActionButton(
-            icon = if (freeHintAvailable) Icons.Filled.Lightbulb else Icons.Filled.OndemandVideo,
-            label = if (freeHintAvailable) strings.hintFreeLabel else strings.hintWatchAdLabel,
-            accent = if (freeHintAvailable) ElectricCyan else RadiantGold,
+            icon = hintIcon,
+            label = hintLabel,
+            accent = hintAccent,
             enabled = !isSolved && !isTimeExpired && !isComputingHint,
             isLoading = isComputingHint,
-            emphasized = !freeHintAvailable,
+            emphasized = hintEmphasized,
             onClick = onHint,
             modifier = Modifier
                 .weight(1.36f)
@@ -617,6 +690,8 @@ private fun GameActionRow(
     }
 }
 
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
 @Composable
 private fun TactileActionButton(
     icon: ImageVector,
@@ -628,24 +703,21 @@ private fun TactileActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val container = when {
-        !enabled -> DeepSpaceSurface.copy(alpha = 0.55f)
-        emphasized -> accent.copy(alpha = 0.16f)
-        else -> ElevatedCardSurface
-    }
-    Surface(
+    Card3D(
+        topColor = if (!enabled) Color(0xFF1D1B3B) else if (emphasized) Color(0xFF473714) else Color(0xFF2B2561),
+        bottomColor = if (!enabled) Color(0xFF14122B) else if (emphasized) Color(0xFF2C2109) else Color(0xFF1A1640),
+        lipColor = Color(0xFF0A081E),
+        borderColor = if (enabled) accent.copy(alpha = if (emphasized) 0.92f else 0.7f) else SubtleOutline.copy(alpha = 0.35f),
+        cornerRadius = 18.dp,
+        lipHeight = 4.dp,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 58.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = container,
-        border = BorderStroke(
-            width = if (emphasized && enabled) 2.dp else 1.5.dp,
-            color = if (enabled) accent.copy(alpha = 0.72f) else SubtleOutline.copy(alpha = 0.4f)
-        )
+        modifier = modifier.heightIn(min = 58.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -663,7 +735,7 @@ private fun TactileActionButton(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -679,68 +751,170 @@ private fun TactileActionButton(
 @Composable
 private fun TimeUpDialog(
     strings: GameStrings,
+    heartsStatus: HeartsRegenStatus,
+    winStreak: Int,
+    lostHeart: Boolean,
+    streakProtected: Boolean,
+    onRescueTwoMovesAd: () -> Unit,
+    onProtectStreakAd: () -> Unit,
     onTryAgain: () -> Unit,
+    onOpenShop: () -> Unit,
     onAllLevels: () -> Unit
 ) {
     Dialog(
         onDismissRequest = onAllLevels,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
-        Surface(
+        Card3D(
+            topColor = Color(0xFF28205A),
+            bottomColor = DeepSpaceSurface,
+            lipColor = Color(0xFF0A081E),
+            borderColor = CoralFlame.copy(alpha = 0.85f),
+            cornerRadius = 28.dp,
+            lipHeight = 6.dp,
+            borderWidth = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("time_up_dialog"),
-            shape = RoundedCornerShape(28.dp),
-            color = DeepSpaceSurface,
-            border = BorderStroke(2.dp, CoralFlame.copy(alpha = 0.85f)),
-            tonalElevation = 10.dp
+                .testTag("time_up_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = Icons.Filled.HourglassEmpty,
                     contentDescription = null,
                     tint = CoralFlame,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier.size(44.dp)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = strings.timeUpTitle,
                     style = MaterialTheme.typography.headlineSmall,
                     color = CrispWhite,
                     textAlign = TextAlign.Center
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (lostHeart) CoralFlame.copy(alpha = 0.18f) else EmeraldMint.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, if (lostHeart) CoralFlame else EmeraldMint)
+                ) {
+                    Text(
+                        text = if (lostHeart) strings.heartLostBadge else strings.unlimitedProtectedBadge,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (lostHeart) CoralFlame else EmeraldMint,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                HeartsStatusPill(strings = strings, heartsStatus = heartsStatus, onClick = onOpenShop)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = strings.timeUpSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MutedLavender,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(20.dp))
-                Button(
-                    onClick = onTryAgain,
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Contextual Smart AdMob Offer 1: Rescue with +2 Smart Moves + 15s!
+                Button3D(
+                    topColor = Color(0xFF4BFFAC),
+                    bottomColor = Color(0xFF10BD73),
+                    lipColor = Color(0xFF07633C),
+                    borderColor = Color(0xFFB3FFDC),
+                    onClick = onRescueTwoMovesAd,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("time_up_retry_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralFlame,
-                        contentColor = CrispWhite
-                    )
+                        .height(54.dp)
+                        .testTag("rescue_two_moves_ad_button")
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon3DPlayReward(modifier = Modifier.size(22.dp))
+                        Text(
+                            text = strings.rescueTwoMovesAdButton,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFF042619),
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Contextual Smart AdMob Offer 2: Win Streak Shield when streak >= 2
+                if (winStreak >= 2) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (streakProtected) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = EmeraldMint.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, EmeraldMint)
+                        ) {
+                            Text(
+                                text = strings.streakProtectedBadge,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldMint,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    } else {
+                        Button3D(
+                            topColor = Color(0xFFFFD866),
+                            bottomColor = Color(0xFFFF981A),
+                            lipColor = Color(0xFF994D00),
+                            borderColor = Color(0xFFFFF2B8),
+                            onClick = onProtectStreakAd,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("protect_streak_ad_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Filled.Shield, contentDescription = null, tint = Color(0xFF2B1C00), modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "${strings.protectStreakAdButton} (×$winStreak)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF2B1C00),
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(9.dp))
+
+                Button3D(
+                    topColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFFFF6B7A) else Color(0xFFFFE578),
+                    bottomColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFFD92B4B) else Color(0xFFFFAD1A),
+                    lipColor = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) Color(0xFF7D1128) else Color(0xFF995A00),
+                    borderColor = CrispWhite.copy(alpha = 0.6f),
+                    onClick = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) onTryAgain else onOpenShop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("time_up_retry_button")
+                ) {
                     Text(
-                        text = strings.tryAgainButton,
+                        text = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) strings.tryAgainButton else strings.openShopButton,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                        color = if (heartsStatus.hearts > 0 || heartsStatus.isUnlimited) CrispWhite else Color(0xFF2B1C00),
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = onAllLevels,
                     modifier = Modifier
@@ -760,147 +934,11 @@ private fun TimeUpDialog(
 }
 
 @Composable
-private fun RewardedAdDialog(
-    strings: GameStrings,
-    adState: RewardedAdUiState,
-    onClaimHint: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val total = adState.totalSeconds.coerceAtLeast(1)
-    val progress = ((total - adState.remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f)
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("rewarded_ad_dialog"),
-            shape = RoundedCornerShape(28.dp),
-            color = DeepSpaceSurface,
-            border = BorderStroke(2.dp, RadiantGold.copy(alpha = 0.85f)),
-            tonalElevation = 12.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = RadiantGold.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, RadiantGold.copy(alpha = 0.65f))
-                ) {
-                    Text(
-                        text = strings.adBadge,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = RadiantGold,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Icon(
-                    imageVector = Icons.Filled.OndemandVideo,
-                    contentDescription = null,
-                    tint = ElectricCyan,
-                    modifier = Modifier.size(54.dp)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = strings.adDialogTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = CrispWhite,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = strings.adDialogSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedLavender,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(6.dp)),
-                    color = if (adState.canClaimReward) EmeraldMint else RadiantGold,
-                    trackColor = ElevatedCardSurface
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = if (adState.canClaimReward) {
-                        strings.adClaimHintButton
-                    } else {
-                        String.format(Locale.getDefault(), strings.adSecondsLeftFormat, adState.remainingSeconds)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (adState.canClaimReward) EmeraldMint else RadiantGold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Button(
-                    onClick = onClaimHint,
-                    enabled = adState.canClaimReward,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("claim_ad_hint_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldMint,
-                        contentColor = Color(0xFF042619),
-                        disabledContainerColor = ElevatedCardSurface,
-                        disabledContentColor = MutedLavender.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Icon(Icons.Filled.Lightbulb, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = strings.adClaimHintButton,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("cancel_ad_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, SubtleOutline)
-                ) {
-                    Text(strings.adCancelButton, color = MutedLavender)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun VictoryDialog(
     strings: GameStrings,
     puzzleState: ActivePuzzleState,
     hasNextLevel: Boolean,
+    onDoubleCoinsAd: () -> Unit,
     onNextLevel: () -> Unit,
     onReplay: () -> Unit,
     onAllLevels: () -> Unit
@@ -909,17 +947,20 @@ private fun VictoryDialog(
         onDismissRequest = onAllLevels,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
-        Surface(
+        Card3D(
+            topColor = Color(0xFF2A2363),
+            bottomColor = DeepSpaceSurface,
+            lipColor = Color(0xFF0A081E),
+            borderColor = RadiantGold.copy(alpha = 0.88f),
+            cornerRadius = 28.dp,
+            lipHeight = 6.dp,
+            borderWidth = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("victory_dialog"),
-            shape = RoundedCornerShape(28.dp),
-            color = DeepSpaceSurface,
-            border = BorderStroke(2.dp, RadiantGold.copy(alpha = 0.8f)),
-            tonalElevation = 10.dp
+                .testTag("victory_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (!hasNextLevel) {
@@ -927,12 +968,11 @@ private fun VictoryDialog(
                         imageVector = Icons.Filled.EmojiEvents,
                         contentDescription = null,
                         tint = RadiantGold,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(46.dp)
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                // Animated Star Row
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -943,12 +983,12 @@ private fun VictoryDialog(
                             imageVector = if (earned) Icons.Filled.Star else Icons.Outlined.StarOutline,
                             contentDescription = null,
                             tint = if (earned) RadiantGold else MutedLavender.copy(alpha = 0.35f),
-                            modifier = Modifier.size(if (i == 2) 48.dp else 38.dp)
+                            modifier = Modifier.size(if (i == 2) 48.dp else 36.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = if (hasNextLevel) strings.victoryTitle else strings.grandVictoryTitle,
@@ -957,43 +997,122 @@ private fun VictoryDialog(
                     textAlign = TextAlign.Center
                 )
 
-                if (puzzleState.isNewBest) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Coins Earned + Piggy Bank Copy + Win Streak Badges
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (puzzleState.earnedCoins > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = RadiantGold.copy(alpha = 0.20f),
+                            border = BorderStroke(1.dp, RadiantGold)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon3DCoin(modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = String.format(Locale.getDefault(), strings.coinsEarnedFormat, puzzleState.earnedCoins),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = RadiantGold,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+
+                    if (puzzleState.piggyDeposited > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0x33FF85B3),
+                            border = BorderStroke(1.dp, Color(0xFFFF85B3))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Filled.Savings, contentDescription = null, tint = Color(0xFFFF85B3), modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = String.format(Locale.getDefault(), strings.piggyAddedFormat, puzzleState.piggyDeposited),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CrispWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (puzzleState.winStreakAfterSolve >= 2) {
+                    Spacer(modifier = Modifier.height(6.dp))
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = EmeraldMint.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, EmeraldMint)
+                        color = SunsetTangerine.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, SunsetTangerine)
                     ) {
                         Text(
-                            text = strings.newRecordBadge,
+                            text = String.format(Locale.getDefault(), strings.winStreakBadgeFormat, puzzleState.winStreakAfterSolve),
                             style = MaterialTheme.typography.labelMedium,
-                            color = EmeraldMint,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = RadiantGold,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val subtitle = if (!hasNextLevel) {
-                    strings.grandVictorySubtitle
-                } else {
-                    when (puzzleState.earnedStars) {
-                        3 -> strings.victorySubtitle3
-                        2 -> strings.victorySubtitle2
-                        else -> strings.victorySubtitle1
+                // 2× Coins Rewarded Ad CTA
+                if (puzzleState.earnedCoins > 0) {
+                    if (puzzleState.coinsDoubled) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = EmeraldMint.copy(alpha = 0.20f),
+                            border = BorderStroke(1.dp, EmeraldMint)
+                        ) {
+                            Text(
+                                text = strings.coinsDoubledBadge,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = EmeraldMint,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                            )
+                        }
+                    } else {
+                        Button3D(
+                            topColor = Color(0xFF4BFFAC),
+                            bottomColor = Color(0xFF10BD73),
+                            lipColor = Color(0xFF07633C),
+                            borderColor = Color(0xFFB5FFDF),
+                            onClick = onDoubleCoinsAd,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("double_coins_ad_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Icon3DPlayReward(modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = strings.doubleCoinsAdButton,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color(0xFF042619),
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedLavender,
-                    textAlign = TextAlign.Center
-                )
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Score summary pills
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1004,15 +1123,11 @@ private fun VictoryDialog(
                         color = ElevatedCardSurface
                     ) {
                         Column(
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(strings.movesLabel, style = MaterialTheme.typography.labelSmall, color = MutedLavender)
-                            Text(
-                                text = puzzleState.moves.toString(),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = RadiantGold
-                            )
+                            Text(puzzleState.moves.toString(), style = MaterialTheme.typography.titleLarge, color = RadiantGold)
                         }
                     }
                     Surface(
@@ -1021,45 +1136,46 @@ private fun VictoryDialog(
                         color = ElevatedCardSurface
                     ) {
                         Column(
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(strings.parLabel, style = MaterialTheme.typography.labelSmall, color = MutedLavender)
-                            Text(
-                                text = puzzleState.level.parMoves.toString(),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = ElectricCyan
-                            )
+                            Text(puzzleState.level.parMoves.toString(), style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 if (hasNextLevel) {
-                    Button(
+                    Button3D(
+                        topColor = Color(0xFFFFE578),
+                        bottomColor = Color(0xFFFFAD1A),
+                        lipColor = Color(0xFF995A00),
+                        borderColor = Color(0xFFFFF5C2),
                         onClick = onNextLevel,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
-                            .testTag("next_level_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RadiantGold,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
+                            .testTag("next_level_button")
                     ) {
-                        Text(
-                            text = strings.nextLevelButton,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = strings.nextLevelButton,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color(0xFF2B1C00),
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = Color(0xFF2B1C00),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                 }
@@ -1073,29 +1189,24 @@ private fun VictoryDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("victory_replay_button"),
+                            .testTag("replay_button"),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, SubtleOutline)
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Refresh, contentDescription = null, tint = CoralFlame, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.replayButton, maxLines = 1)
+                        Text(strings.replayButton, color = CrispWhite, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = onAllLevels,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("victory_levels_button"),
+                            .testTag("all_levels_button"),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f))
+                        border = BorderStroke(1.dp, SubtleOutline)
                     ) {
-                        Icon(
-                            Icons.Filled.GridView,
-                            contentDescription = null,
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(Icons.Filled.GridView, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(strings.allLevelsButton, color = CrispWhite, maxLines = 1)
                     }

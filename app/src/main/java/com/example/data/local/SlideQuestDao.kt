@@ -11,6 +11,9 @@ interface SlideQuestDao {
     @Query("SELECT * FROM level_progress ORDER BY levelNumber ASC")
     fun observeAllLevelProgress(): Flow<List<LevelProgressEntity>>
 
+    @Query("SELECT * FROM level_progress ORDER BY levelNumber ASC")
+    suspend fun getAllLevelProgressOnce(): List<LevelProgressEntity>
+
     @Query("SELECT * FROM level_progress WHERE levelNumber = :levelNumber LIMIT 1")
     suspend fun getLevelProgress(levelNumber: Int): LevelProgressEntity?
 
