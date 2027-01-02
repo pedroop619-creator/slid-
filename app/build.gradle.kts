@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.slidequest.vkmrzp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -42,6 +42,10 @@ android {
 
   buildTypes {
     release {
+      manifestPlaceholders["adMobAppId"] = "ca-app-pub-5113611217564972~2622203873"
+      buildConfigField("String", "WORLD_BANNER_ID", "\"ca-app-pub-5113611217564972/9260386535\"")
+      buildConfigField("String", "INTERSTITIAL_ID", "\"ca-app-pub-5113611217564972/5408771438\"")
+      buildConfigField("String", "REWARDED_ID", "\"ca-app-pub-5113611217564972/4993838463\"")
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -50,6 +54,10 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      manifestPlaceholders["adMobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+      buildConfigField("String", "WORLD_BANNER_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
+      buildConfigField("String", "INTERSTITIAL_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
+      buildConfigField("String", "REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -83,6 +91,8 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  implementation(libs.google.mobile.ads)
+  implementation(libs.google.user.messaging.platform)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)

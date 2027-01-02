@@ -2,8 +2,13 @@ package com.example.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.SoundPool
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.example.R
 
 enum class MusicTrack {
@@ -31,6 +36,30 @@ enum class SoundEffect(val resource: Int) {
 
 class SlideAudioEngine(context: Context) {
     private val app = context.applicationContext
+    private val audio = app.getSystemService(AudioManager::class.java)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_GAME)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+        .build()
+    private var focused = false
+    private var requested = false
+    private val listener = AudioManager.OnAudioFocusChangeListener { change ->
+        focused = change == AudioManager.AUDIOFOCUS_GAIN
+        if (change == AudioManager.AUDIOFOCUS_LOSS) requested = false
+        if (focused) {
+            refreshPlayback()
+        } else {
+            player?.pause()
+            effects.autoPause()
+        }
+    }
+    private val focusRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attributes)
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener(listener, Handler(Looper.getMainLooper()))
+            .build()
+    } else null
     private val effects = SoundPool.Builder()
         .setMaxStreams(3)
         .setAudioAttributes(
@@ -71,30 +100,54 @@ class SlideAudioEngine(context: Context) {
     }
 
     fun playSfx(effect: SoundEffect) {
-        if (!sfxEnabled || !foreground || tutorialPlaying) return
+        if (!sfxEnabled || !foreground || tutorialPlaying || !focused) return
         val volume = when (effect) {
-            SoundEffect.UI_CLICK, SoundEffect.BLOCK_SLIDE, SoundEffect.HERO_SLIDE -> 0.32f
-            else -> 0.38f
+            SoundEffect.BLOCK_SLIDE, SoundEffect.HERO_SLIDE, SoundEffect.UNDO, SoundEffect.NAV_BACK -> 0.38f
+            SoundEffect.WHEEL_SPIN -> 0.46f
+            else -> 0.24f
         }
         effects.play(samples.getValue(effect), volume, volume, 1, 0, 1f)
     }
 
+    @Suppress("DEPRECATION")
+    private fun updateFocus() {
+        val needFocus = foreground && !tutorialPlaying && (sfxEnabled || musicEnabled)
+        if (needFocus && !requested) {
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audio.requestAudioFocus(checkNotNull(focusRequest))
+            } else {
+                audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            }
+            focused = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            requested = focused
+        } else if (!needFocus && requested) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audio.abandonAudioFocusRequest(checkNotNull(focusRequest))
+            } else {
+                audio.abandonAudioFocus(listener)
+            }
+            focused = false
+            requested = false
+        }
+    }
+
     private fun refreshPlayback() {
-        if (!foreground || !sfxEnabled || tutorialPlaying) effects.autoPause()
+        updateFocus()
+        if (!focused || !sfxEnabled) effects.autoPause()
         if (activeTrack != desiredTrack) {
             player?.release()
             player = null
             activeTrack = MusicTrack.NONE
         }
-        if (!foreground || !musicEnabled || tutorialPlaying || desiredTrack == MusicTrack.NONE) {
+        if (!focused || !musicEnabled || desiredTrack == MusicTrack.NONE) {
             player?.pause()
             return
         }
         if (player == null) {
             val resource = if (desiredTrack == MusicTrack.MENU) R.raw.music_menu else R.raw.music_play
-            player = MediaPlayer.create(app, resource)?.apply {
+            player = MediaPlayer.create(app, resource, attributes, audio.generateAudioSessionId())?.apply {
                 isLooping = true
-                setVolume(0.32f, 0.32f)
+                setVolume(0.27f, 0.27f)
             }
             activeTrack = desiredTrack
         }
@@ -102,6 +155,8 @@ class SlideAudioEngine(context: Context) {
     }
 
     fun release() {
+        foreground = false
+        updateFocus()
         player?.release()
         effects.release()
     }

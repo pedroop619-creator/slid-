@@ -54,18 +54,15 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.PlayerSettingsEntity
 import com.example.engine.SlidePuzzleLevels
-import com.example.monetization.ShopCatalog
+import com.example.monetization.WheelStatus
 import com.example.ui.components.AudioQuickControls
 import com.example.ui.components.Button3D
 import com.example.ui.components.Card3D
 import com.example.ui.components.CartoonWorldBackdrop
-import com.example.ui.components.Icon3DPaletteCubes
 import com.example.ui.components.Icon3DShopVault
 import com.example.ui.components.formatPiggyCounter
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.stringsFor
-import com.example.ui.theme.BoardTheme
-import com.example.ui.theme.BoardThemes
 import com.example.ui.theme.CoralFlame
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.ElectricCyan
@@ -85,35 +82,24 @@ fun HomeScreen(
     language: AppLanguage,
     localProgress: LocalProgressState,
     selectedWorldId: Int,
-    selectedTheme: BoardTheme,
     musicEnabled: Boolean,
     sfxEnabled: Boolean,
     highestUnlockedLevel: Int,
-    freeWheelSpinReady: Boolean,
-    starterOfferAvailable: Boolean,
-    topHudClearance: Dp = 70.dp,
+    wheelStatus: WheelStatus,
+    onPrivacyOptions: (() -> Unit)?,
     onPlayClick: () -> Unit,
     onOpenShop: () -> Unit,
-    onOpenThemes: () -> Unit,
     onOpenDailyWheel: () -> Unit,
-    onOpenPiggyBank: () -> Unit,
-    onOpenStarterOffer: () -> Unit,
     onToggleMusic: () -> Unit,
     onToggleSfx: () -> Unit,
     onToggleLanguage: () -> Unit,
-    islandArtModifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    topHudClearance: Dp = 70.dp
 ) {
     val strings = stringsFor(language)
     val levelsMap = localProgress.levels
     val totalStars = levelsMap.values.sumOf { it.stars }
     val completedCount = levelsMap.size
-    val purchasedThemes = localProgress.settings.purchasedThemesSet()
-    val unlockedThemesCount = BoardThemes.all.count {
-        ShopCatalog.isThemeUnlocked(it, totalStars, purchasedThemes)
-    }
-    val piggyCoins = localProgress.settings.piggyBankCoins.coerceIn(0, PlayerSettingsEntity.PIGGY_BANK_CAPACITY)
-    val piggyFull = piggyCoins >= PlayerSettingsEntity.PIGGY_BANK_CAPACITY
-
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = NightIndigoBg,
@@ -236,7 +222,7 @@ fun HomeScreen(
                             painter = painterResource(R.drawable.slide_gate_island),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(164.dp).then(islandArtModifier)
+                            modifier = Modifier.fillMaxWidth().height(164.dp).then(modifier)
                         )
                         Text(
                             text = strings.appTitle,
@@ -260,12 +246,12 @@ fun HomeScreen(
                             LobbyStatBadge(
                                 icon = Icons.Filled.Star,
                                 tint = RadiantGold,
-                                text = "$totalStars / ${SlidePuzzleLevels.MAX_TOTAL_STARS}"
+                                text = "\u2066$totalStars / ${SlidePuzzleLevels.MAX_TOTAL_STARS}\u2069"
                             )
                             LobbyStatBadge(
                                 icon = Icons.Filled.EmojiEvents,
                                 tint = ElectricCyan,
-                                text = "$completedCount / ${SlidePuzzleLevels.TOTAL_LEVELS}"
+                                text = "\u2066$completedCount / ${SlidePuzzleLevels.TOTAL_LEVELS}\u2069"
                             )
                         }
                     }
@@ -323,7 +309,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 3. Retention & Rewards 3D Quick Ribbon: Daily Wheel + Piggy Bank + $0.99 Starter Deal
+                // Daily rewards
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -333,12 +319,12 @@ fun HomeScreen(
                         topColor = Color(0xFF5C289E),
                         bottomColor = Color(0xFF341669),
                         lipColor = Color(0xFF1A093B),
-                        borderColor = if (freeWheelSpinReady) EmeraldMint else ElectricCyan.copy(alpha = 0.65f),
+                        borderColor = if (wheelStatus.freeAvailable) EmeraldMint else ElectricCyan.copy(alpha = 0.65f),
                         cornerRadius = 18.dp,
                         lipHeight = 4.dp,
                         onClick = onOpenDailyWheel,
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .heightIn(min = 60.dp)
                             .testTag("open_daily_wheel_button")
                     ) {
@@ -356,148 +342,42 @@ fun HomeScreen(
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     Text(
-                                        text = if (freeWheelSpinReady) strings.dailyWheelFreeSpinButton else strings.shopWatchAdButton,
+                                        text = when {
+                                            wheelStatus.freeAvailable -> strings.dailyWheelFreeSpinButton
+                                            wheelStatus.adAvailable -> strings.dailyWheelAdSpinButton
+                                            else -> "${strings.dailyWheelNextSpin} \u2066${wheelStatus.countdown}\u2069"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (freeWheelSpinReady) EmeraldMint else ElectricCyan
+                                        color = if (wheelStatus.freeAvailable) EmeraldMint else ElectricCyan
                                     )
                                 }
                             }
                         }
                     }
 
-                    // 3D Golden Piggy Bank Button
-                    Card3D(
-                        topColor = if (piggyFull) Color(0xFF7D5308) else Color(0xFF3E2D6B),
-                        bottomColor = if (piggyFull) Color(0xFF4D3104) else Color(0xFF231A45),
-                        lipColor = Color(0xFF170F2E),
-                        borderColor = if (piggyFull) RadiantGold else RadiantGold.copy(alpha = 0.55f),
-                        cornerRadius = 18.dp,
-                        lipHeight = 4.dp,
-                        onClick = onOpenPiggyBank,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 60.dp)
-                            .testTag("open_piggy_bank_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Icon(Icons.Filled.Savings, contentDescription = null, tint = Color(0xFFFF85B3), modifier = Modifier.size(24.dp))
-                            Column {
-                                Text(
-                                    text = strings.piggyBankTitle,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = CrispWhite,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = formatPiggyCounter(piggyCoins),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (piggyFull) EmeraldMint else RadiantGold,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
                 }
 
-                // One-Time $0.99 Starter Flash Offer (appears after Level 5)
-                if (starterOfferAvailable) {
-                    Card3D(
-                        topColor = Color(0xFFD92B6B),
-                        bottomColor = Color(0xFF8C1443),
-                        lipColor = Color(0xFF4D0824),
-                        borderColor = RadiantGold,
-                        cornerRadius = 18.dp,
-                        lipHeight = 4.dp,
-                        onClick = onOpenStarterOffer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("open_starter_offer_button")
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(Icons.Filled.LocalOffer, contentDescription = null, tint = RadiantGold, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = strings.starterOfferButtonLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CrispWhite,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
-
-                // 6. Dual Secondary 3D Action Buttons: 3D Shop + 3D Themes
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Button3D(
+                    topColor = Color(0xFFFFE578),
+                    bottomColor = Color(0xFFFFA817),
+                    lipColor = Color(0xFF9E5A00),
+                    borderColor = Color(0xFFFFF6CC),
+                    onClick = onOpenShop,
+                    cornerRadius = 20.dp,
+                    lipHeight = 5.dp,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("open_shop_button")
                 ) {
-                    Button3D(
-                        topColor = Color(0xFFFFE578),
-                        bottomColor = Color(0xFFFFA817),
-                        lipColor = Color(0xFF9E5A00),
-                        borderColor = Color(0xFFFFF6CC),
-                        onClick = onOpenShop,
-                        cornerRadius = 20.dp,
-                        lipHeight = 5.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 58.dp)
-                            .testTag("open_shop_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon3DShopVault(modifier = Modifier.size(26.dp))
-                            Text(
-                                text = strings.shopButtonLabel,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF2B1C00),
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-
-                    Button3D(
-                        topColor = Color(0xFF42E4FF),
-                        bottomColor = Color(0xFF0E8AC4),
-                        lipColor = Color(0xFF064C73),
-                        borderColor = Color(0xFFB3F5FF),
-                        onClick = onOpenThemes,
-                        cornerRadius = 20.dp,
-                        lipHeight = 5.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 58.dp)
-                            .testTag("open_themes_button")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon3DPaletteCubes(modifier = Modifier.size(26.dp))
-                            Text(
-                                text = "${strings.themesButtonLabel} $unlockedThemesCount/${BoardThemes.all.size}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color(0xFF032336),
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
-                            )
-                        }
+                        Icon3DShopVault(modifier = Modifier.size(26.dp))
+                        Text(
+                            text = strings.shopButtonLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFF2B1C00),
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
 
@@ -517,6 +397,7 @@ fun HomeScreen(
                     }
                 }
 
+                PrivacyNotice(language, onPrivacyOptions)
                 Spacer(modifier = Modifier.height(6.dp))
             }
         }

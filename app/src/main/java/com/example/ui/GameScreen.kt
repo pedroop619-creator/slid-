@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Shield
@@ -44,7 +43,6 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.LevelProgressEntity
@@ -137,7 +136,6 @@ fun GameScreen(
     onRescueTwoMovesAd: () -> Unit,
     onProtectStreakAd: () -> Unit,
     onOpenShop: () -> Unit,
-    onOpenThemes: () -> Unit,
     onToggleMusic: () -> Unit,
     onToggleSfx: () -> Unit
 ) {
@@ -171,6 +169,7 @@ fun GameScreen(
                     .padding(start = 14.dp, end = 14.dp, top = topHudClearance + 2.dp, bottom = 8.dp)
             ) {
                 val isWideLandscape = maxWidth > maxHeight + 120.dp
+                val compact = maxHeight < 500.dp || LocalDensity.current.fontScale >= 1.25f
 
                 if (isWideLandscape) {
                     Row(
@@ -188,12 +187,10 @@ fun GameScreen(
                                 strings = strings,
                                 worldName = if (language == AppLanguage.ARABIC) world.nameAr else world.nameEn,
                                 difficulty = puzzleState.level.difficulty,
-                                themeAccent = boardTheme.exitAccent,
                                 musicEnabled = musicEnabled,
                                 sfxEnabled = sfxEnabled,
                                 isTimed = puzzleState.remainingSeconds != null && !puzzleState.isSolved && !puzzleState.isTimeExpired,
                                 extraTimeBoosters = extraTimeBoosters,
-                                onOpenThemes = onOpenThemes,
                                 onOpenShop = onOpenShop,
                                 onUseExtraTime = onUseExtraTime,
                                 onToggleMusic = onToggleMusic,
@@ -209,6 +206,7 @@ fun GameScreen(
                                 totalTimeLimitSeconds = puzzleState.totalTimeSeconds ?: puzzleState.level.timeLimitSeconds
                             )
                             GuidanceBanner(
+                                compact = compact,
                                 strings = strings,
                                 onShowTutorial = onShowTutorial,
                                 language = language,
@@ -236,6 +234,7 @@ fun GameScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             SlideBoardCanvas(
+                                language = language,
                                 blocks = puzzleState.blocks,
                                 activeHint = puzzleState.activeHint,
                                 isSolved = puzzleState.isSolved,
@@ -264,12 +263,10 @@ fun GameScreen(
                                 strings = strings,
                                 worldName = if (language == AppLanguage.ARABIC) world.nameAr else world.nameEn,
                                 difficulty = puzzleState.level.difficulty,
-                                themeAccent = boardTheme.exitAccent,
                                 musicEnabled = musicEnabled,
                                 sfxEnabled = sfxEnabled,
                                 isTimed = puzzleState.remainingSeconds != null && !puzzleState.isSolved && !puzzleState.isTimeExpired,
                                 extraTimeBoosters = extraTimeBoosters,
-                                onOpenThemes = onOpenThemes,
                                 onOpenShop = onOpenShop,
                                 onUseExtraTime = onUseExtraTime,
                                 onToggleMusic = onToggleMusic,
@@ -294,6 +291,7 @@ fun GameScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             SlideBoardCanvas(
+                                language = language,
                                 blocks = puzzleState.blocks,
                                 activeHint = puzzleState.activeHint,
                                 isSolved = puzzleState.isSolved,
@@ -310,6 +308,7 @@ fun GameScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             GuidanceBanner(
+                                compact = compact,
                                 strings = strings,
                                 onShowTutorial = onShowTutorial,
                                 language = language,
@@ -366,12 +365,10 @@ private fun GameControlStrip(
     strings: GameStrings,
     worldName: String,
     difficulty: DifficultyTier,
-    themeAccent: Color,
     musicEnabled: Boolean,
     sfxEnabled: Boolean,
     isTimed: Boolean,
     extraTimeBoosters: Int,
-    onOpenThemes: () -> Unit,
     onOpenShop: () -> Unit,
     onUseExtraTime: () -> Unit,
     onToggleMusic: () -> Unit,
@@ -383,7 +380,7 @@ private fun GameControlStrip(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Start: World Name + Difficulty Pill (clean, never overlaps anchored HUD!)
+        // World and difficulty
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -398,8 +395,6 @@ private fun GameControlStrip(
                     style = MaterialTheme.typography.labelSmall,
                     color = diffColor,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                 )
             }
@@ -412,7 +407,7 @@ private fun GameControlStrip(
             )
         }
 
-        // End: Audio + Skins + Timed Booster / Shop Quick Pill
+        // Audio and timed booster or shop shortcut
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -424,17 +419,6 @@ private fun GameControlStrip(
                 onToggleMusic = onToggleMusic,
                 onToggleSfx = onToggleSfx
             )
-            IconButton(
-                onClick = onOpenThemes,
-                modifier = Modifier.testTag("game_themes_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Palette,
-                    contentDescription = strings.themesButtonLabel,
-                    tint = themeAccent,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
             if (isTimed) {
                 Card3D(
                     topColor = Color(0xFF4F301B),
@@ -611,13 +595,15 @@ private fun MetricColumn(label: String, value: String, accent: Color) {
 
 @Composable
 private fun GuidanceBanner(
+    compact: Boolean,
     strings: GameStrings,
     onShowTutorial: () -> Unit,
     language: AppLanguage,
     levelNumber: Int,
     hasActiveHint: Boolean
 ) {
-    val showBanner = hasActiveHint || levelNumber == 1
+    val dualGoal = levelNumber >= SlidePuzzleLevels.DOUBLE_GATE_START
+    val showBanner = hasActiveHint || levelNumber == 1 || dualGoal
     AnimatedVisibility(visible = showBanner, enter = fadeIn(), exit = fadeOut()) {
         val accent = if (hasActiveHint) ElectricCyan else RadiantGold
         Surface(
@@ -626,9 +612,13 @@ private fun GuidanceBanner(
             color = accent.copy(alpha = 0.16f),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (hasActiveHint) strings.hintActiveMessage else strings.tutorialBanner,
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                if (!compact || hasActiveHint || dualGoal) Text(
+                    text = when {
+                        hasActiveHint -> strings.hintActiveMessage
+                        dualGoal -> strings.doubleGateInstruction
+                        else -> strings.tutorialBanner
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = CrispWhite,
                     textAlign = TextAlign.Center,
@@ -716,10 +706,10 @@ private fun TactileActionButton(
     label: String,
     accent: Color,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     emphasized: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
     Card3D(
         topColor = if (!enabled) Color(0xFF1D1B3B) else if (emphasized) Color(0xFF473714) else Color(0xFF2B2561),
@@ -730,12 +720,12 @@ private fun TactileActionButton(
         lipHeight = 4.dp,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 58.dp)
+        modifier = modifier.heightIn(min = 50.dp)
     ) {
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

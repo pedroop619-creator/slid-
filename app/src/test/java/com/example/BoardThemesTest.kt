@@ -25,18 +25,13 @@ class BoardThemesTest {
 
     @Test
     fun starUnlockingProgressesCorrectly() {
-        assertTrue(BoardThemes.RoyalGem.isUnlocked(0))
-        assertFalse(BoardThemes.ArtisanWood.isUnlocked(5))
-        assertTrue(BoardThemes.ArtisanWood.isUnlocked(6))
-        assertFalse(BoardThemes.NeonPulse.isUnlocked(14))
-        assertTrue(BoardThemes.NeonPulse.isUnlocked(15))
-        assertTrue(BoardThemes.Cyberpunk2099.isUnlocked(30))
-        assertEquals(1, BoardThemes.unlockedCount(0))
-        assertEquals(2, BoardThemes.unlockedCount(6))
-        assertEquals(3, BoardThemes.unlockedCount(15))
-        assertEquals(4, BoardThemes.unlockedCount(30))
-        assertEquals(5, BoardThemes.unlockedCount(50))
-        assertEquals(6, BoardThemes.unlockedCount(80))
+        BoardThemes.all.forEachIndexed { index, theme ->
+            val threshold = index * 150
+            assertEquals(threshold, theme.requiredStars)
+            assertTrue(theme.isUnlocked(threshold))
+            assertEquals(index + 1, BoardThemes.unlockedCount(threshold))
+            if (index > 0) assertFalse(theme.isUnlocked(threshold - 1))
+        }
     }
 
     @Test

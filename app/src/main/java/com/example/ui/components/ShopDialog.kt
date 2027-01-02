@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -73,8 +74,6 @@ import com.example.monetization.ShopItem
 import com.example.monetization.ShopItemId
 import com.example.monetization.ShopShortfallOffer
 import com.example.monetization.ShopTab
-import com.example.monetization.UsdBundle
-import com.example.monetization.UsdBundleId
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.GameStrings
 import com.example.ui.i18n.stringsFor
@@ -106,16 +105,13 @@ fun ShopDialog(
     totalStars: Int,
     selectedTheme: BoardTheme,
     unlimitedAdReady: Boolean,
-    starterOfferAvailable: Boolean,
     onSelectTab: (ShopTab) -> Unit,
-    onPurchaseUsdBundle: (UsdBundleId) -> Unit,
     onPurchaseItem: (ShopItemId) -> Unit,
-    onSelectOrPurchaseTheme: (BoardTheme) -> Unit,
+    onSelectTheme: (BoardTheme) -> Unit,
     onWatchAdForUnlimitedOrHeart: () -> Unit,
     onWatchAdForCoins: () -> Unit,
     onWatchAdForHint: () -> Unit,
     onWatchAdForShortfall: () -> Unit,
-    onOpenPiggyBank: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = stringsFor(language)
@@ -173,10 +169,10 @@ fun ShopDialog(
                         ) {
                             Icon3DShopVault(modifier = Modifier.size(30.dp))
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.shopTitle,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = CrispWhite
                             )
                             Text(
@@ -232,19 +228,11 @@ fun ShopDialog(
                     )
                 }
 
-                // 3. 3-Tab 3D Segmented Switcher (USD $ | Coins | 3D Themes)
+                // Coins and themes
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ShopTab3DButton(
-                        label = strings.shopTabBundles,
-                        selected = shopState.activeTab == ShopTab.BUNDLES,
-                        onClick = { onSelectTab(ShopTab.BUNDLES) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("shop_tab_bundles")
-                    )
                     ShopTab3DButton(
                         label = strings.shopTabItems,
                         selected = shopState.activeTab == ShopTab.ITEMS,
@@ -277,7 +265,6 @@ fun ShopDialog(
                 shopState.feedbackMessageKey?.let { fb ->
                     val (msg, accent) = when (fb) {
                         ShopFeedback.PURCHASE_SUCCESS -> strings.shopPurchaseSuccess to EmeraldMint
-                        ShopFeedback.BUNDLE_SUCCESS -> strings.shopBundleSuccess to RadiantGold
                         ShopFeedback.NOT_ENOUGH_COINS -> strings.shopNotEnoughCoins to CoralFlame
                         ShopFeedback.HEARTS_ALREADY_FULL -> strings.shopHeartsAlreadyFull to ElectricCyan
                     }
@@ -296,69 +283,8 @@ fun ShopDialog(
                     }
                 }
 
-                // 6. Active Tab Content
+                // Active tab
                 when (shopState.activeTab) {
-                    ShopTab.BUNDLES -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            item {
-                                Shop3DHeroBanner(strings = strings)
-                            }
-
-                            if (starterOfferAvailable) {
-                                item {
-                                    UsdBundle3DCard(
-                                        bundle = ShopCatalog.starterFlashBundle,
-                                        language = language,
-                                        accent = CoralFlame,
-                                        adsAlreadyRemoved = false,
-                                        adsRemovedLabel = strings.shopAdsRemovedBadge,
-                                        onBuy = { onPurchaseUsdBundle(UsdBundleId.STARTER_FLASH) }
-                                    )
-                                }
-                            }
-
-                            // 3D Golden Piggy Bank shortcut card
-                            item {
-                                ShopPiggyBankRowCard(
-                                    strings = strings,
-                                    piggyCoins = settings.piggyBankCoins,
-                                    onClick = onOpenPiggyBank
-                                )
-                            }
-
-                            item {
-                                Text(
-                                    text = strings.shopUsdSectionHeader,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = RadiantGold,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            items(ShopCatalog.usdBundles, key = { it.id.name }) { bundle ->
-                                val accent = when (bundle.id) {
-                                    UsdBundleId.REMOVE_ADS -> ElectricCyan
-                                    UsdBundleId.HERO_BUNDLE -> EmeraldMint
-                                    else -> RadiantGold
-                                }
-                                UsdBundle3DCard(
-                                    bundle = bundle,
-                                    language = language,
-                                    accent = accent,
-                                    adsAlreadyRemoved = settings.adsRemoved && bundle.id == UsdBundleId.REMOVE_ADS,
-                                    adsRemovedLabel = strings.shopAdsRemovedBadge,
-                                    onBuy = { onPurchaseUsdBundle(bundle.id) }
-                                )
-                            }
-                        }
-                    }
-
                     ShopTab.ITEMS -> {
                         LazyColumn(
                             modifier = Modifier
@@ -435,7 +361,12 @@ fun ShopDialog(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            items(ShopCatalog.items, key = { it.id.name }) { item ->
+                            val available = ShopCatalog.items.filter { ShopCatalog.isAvailable(it, settings) }
+                            items(available, key = { it.id.name }) { catalogItem ->
+                                if (catalogItem.id == ShopItemId.HEART_FULL && heartsStatus.hearts == heartsStatus.maxHearts - 1) {
+                                    return@items
+                                }
+                                val item = ShopCatalog.itemForHearts(catalogItem, heartsStatus.hearts, heartsStatus.maxHearts)
                                 val needsHeartRoom = item.id == ShopItemId.HEART_SPEEDUP_5M ||
                                     item.id == ShopItemId.HEART_ONE ||
                                     item.id == ShopItemId.HEART_FULL
@@ -463,17 +394,14 @@ fun ShopDialog(
                             items(BoardThemes.all, key = { it.id }) { theme ->
                                 val isUnlocked = ShopCatalog.isThemeUnlocked(theme, totalStars, purchasedThemes)
                                 val isEquipped = theme.id == selectedTheme.id
-                                val coinPrice = ShopCatalog.themeCoinPrice(theme)
                                 ShopTheme3DPreviewCard(
                                     theme = theme,
                                     language = language,
                                     strings = strings,
                                     totalStars = totalStars,
-                                    coinPrice = coinPrice,
-                                    canAffordCoins = authoritativeCoins >= coinPrice,
                                     isUnlocked = isUnlocked,
                                     isEquipped = isEquipped,
-                                    onClick = { onSelectOrPurchaseTheme(theme) }
+                                    onClick = { onSelectTheme(theme) }
                                 )
                             }
                         }
@@ -545,251 +473,6 @@ private fun SmartShortfallAdBanner(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ShopPiggyBankRowCard(
-    strings: GameStrings,
-    piggyCoins: Int,
-    onClick: () -> Unit
-) {
-    val cap = PlayerSettingsEntity.PIGGY_BANK_CAPACITY
-    val clampedPiggy = piggyCoins.coerceIn(0, cap)
-    val ready = clampedPiggy >= cap
-    Card3D(
-        topColor = Color(0xFF473010),
-        bottomColor = Color(0xFF261907),
-        lipColor = Color(0xFF140C03),
-        borderColor = if (ready) EmeraldMint else RadiantGold.copy(alpha = 0.8f),
-        cornerRadius = 20.dp,
-        lipHeight = 5.dp,
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("shop_piggy_bank_card")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.radialGradient(listOf(RadiantGold.copy(alpha = 0.36f), Color(0xFF221406))))
-                    .border(1.2.dp, RadiantGold, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.Savings, contentDescription = null, tint = RadiantGold, modifier = Modifier.size(32.dp))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = strings.piggyBankTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = RadiantGold,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                LinearProgressIndicator(
-                    progress = { (clampedPiggy.toFloat() / cap.toFloat()).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = if (ready) EmeraldMint else RadiantGold,
-                    trackColor = Color(0xFF140C02)
-                )
-                Text(
-                    text = formatPiggyCounter(clampedPiggy, cap),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (ready) EmeraldMint else CrispWhite,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (ready) EmeraldMint else RadiantGold.copy(alpha = 0.24f),
-                border = BorderStroke(1.dp, if (ready) CrispWhite else RadiantGold)
-            ) {
-                Text(
-                    text = formatUsdPrice(ShopCatalog.PIGGY_BANK_PRICE_USD),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (ready) Color(0xFF032616) else RadiantGold,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UsdBundle3DCard(
-    bundle: UsdBundle,
-    language: AppLanguage,
-    accent: Color,
-    adsAlreadyRemoved: Boolean,
-    adsRemovedLabel: String,
-    onBuy: () -> Unit
-) {
-    val badge = if (language == AppLanguage.ARABIC) bundle.badgeAr else bundle.badgeEn
-    val title = if (language == AppLanguage.ARABIC) bundle.titleAr else bundle.titleEn
-    val subtitle = if (language == AppLanguage.ARABIC) bundle.subtitleAr else bundle.subtitleEn
-
-    Card3D(
-        topColor = Color(0xFF2D2461),
-        bottomColor = Color(0xFF18143D),
-        lipColor = Color(0xFF0C0A24),
-        borderColor = accent.copy(alpha = 0.78f),
-        cornerRadius = 20.dp,
-        lipHeight = 5.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("usd_bundle_${bundle.id.name.lowercase()}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.36f), Color(0xFF16133B))))
-                    .border(1.2.dp, accent.copy(alpha = 0.72f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                when (bundle.id) {
-                    UsdBundleId.STARTER_FLASH -> Icon(
-                        Icons.Filled.LocalOffer,
-                        contentDescription = null,
-                        tint = RadiantGold,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    UsdBundleId.REMOVE_ADS -> Icon3DShopVault(modifier = Modifier.size(36.dp))
-                    UsdBundleId.HERO_BUNDLE -> Icon3DHeart(filled = true, modifier = Modifier.size(36.dp))
-                    else -> Icon3DCoin(modifier = Modifier.size(36.dp))
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = CrispWhite,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (badge != null) {
-                        Surface(
-                            shape = RoundedCornerShape(7.dp),
-                            color = accent.copy(alpha = 0.22f),
-                            border = BorderStroke(0.8.dp, accent.copy(alpha = 0.8f))
-                        ) {
-                            Text(
-                                text = badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedLavender
-                )
-            }
-
-            if (adsAlreadyRemoved) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = EmeraldMint.copy(alpha = 0.20f),
-                    border = BorderStroke(1.dp, EmeraldMint)
-                ) {
-                    Text(
-                        text = adsRemovedLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldMint,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
-            } else {
-                Button3D(
-                    topColor = Color(0xFF54FF9E),
-                    bottomColor = EmeraldMint,
-                    lipColor = Color(0xFF008542),
-                    borderColor = Color(0xFFB8FFDA),
-                    onClick = onBuy,
-                    cornerRadius = 15.dp,
-                    lipHeight = 4.dp,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(
-                        text = formatUsdPrice(bundle.priceUsd),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFF032616),
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Shop3DHeroBanner(strings: GameStrings) {
-    Card3D(
-        topColor = Color(0xFF28215E),
-        bottomColor = Color(0xFF151238),
-        lipColor = Color(0xFF0A081E),
-        borderColor = RadiantGold.copy(alpha = 0.65f),
-        cornerRadius = 22.dp,
-        lipHeight = 5.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 146.dp)
-            .testTag("shop_3d_hero_banner")
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(R.drawable.slide_shop_hoard),
-                contentDescription = strings.shopHeroBadge,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.6f to Color.Transparent,
-                            1f to NightIndigoBg.copy(alpha = 0.72f)
-                        )
-                    )
-            )
         }
     }
 }
@@ -958,7 +641,7 @@ private fun ShopTab3DButton(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             color = if (selected) NightIndigoBg else MutedLavender,
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp)
@@ -1055,7 +738,7 @@ private fun ShopItem3DRowCard(
 ) {
     val accent = when (item.id) {
         ShopItemId.HEART_SPEEDUP_5M -> EmeraldMint
-        ShopItemId.HEART_ONE, ShopItemId.HEART_FULL -> Color(0xFFFF4D7D)
+        ShopItemId.HEART_ONE, ShopItemId.HEART_FULL, ShopItemId.FIVE_HEARTS -> Color(0xFFFF4D7D)
         ShopItemId.UNLIMITED_HEARTS_15M -> RadiantGold
         ShopItemId.HINTS_PACK_3, ShopItemId.HINTS_PACK_10 -> ElectricCyan
         ShopItemId.EXTRA_TIME_PACK_3 -> SunsetTangerine
@@ -1103,7 +786,7 @@ private fun ShopItem3DRowCard(
                         modifier = Modifier.size(34.dp)
                     )
                     ShopItemId.HEART_ONE -> Icon3DHeart(filled = true, modifier = Modifier.size(36.dp))
-                    ShopItemId.HEART_FULL -> Icon3DHeart(filled = true, modifier = Modifier.size(36.dp))
+                    ShopItemId.HEART_FULL, ShopItemId.FIVE_HEARTS -> Icon3DHeart(filled = true, modifier = Modifier.size(36.dp))
                     ShopItemId.UNLIMITED_HEARTS_15M -> Icon(
                         imageVector = Icons.Filled.AllInclusive,
                         contentDescription = null,
@@ -1202,8 +885,6 @@ private fun ShopTheme3DPreviewCard(
     language: AppLanguage,
     strings: GameStrings,
     totalStars: Int,
-    coinPrice: Int,
-    canAffordCoins: Boolean,
     isUnlocked: Boolean,
     isEquipped: Boolean,
     onClick: () -> Unit
@@ -1222,7 +903,7 @@ private fun ShopTheme3DPreviewCard(
         cornerRadius = 22.dp,
         lipHeight = 5.dp,
         borderWidth = if (isEquipped) 2.2.dp else 1.3.dp,
-        onClick = onClick,
+        onClick = onClick.takeIf { isUnlocked && !isEquipped },
         modifier = Modifier
             .fillMaxWidth()
             .testTag("theme_card_${theme.id}")
@@ -1236,7 +917,7 @@ private fun ShopTheme3DPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 92.dp)
+                    .height(92.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Brush.linearGradient(listOf(theme.chassisFrameLight, theme.chassisFrameDark)))
                     .border(1.3.dp, theme.chassisBorderStart.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
@@ -1350,31 +1031,14 @@ private fun ShopTheme3DPreviewCard(
                             color = ElectricCyan,
                             trackColor = DeepSpaceSurface
                         )
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 36.dp),
-                            shape = RoundedCornerShape(11.dp),
-                            color = if (canAffordCoins) RadiantGold.copy(alpha = 0.24f) else DeepSpaceSurface,
-                            border = BorderStroke(1.1.dp, if (canAffordCoins) RadiantGold else SubtleOutline)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon3DCoin(modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "${String.format(Locale.US, strings.themeUnlockCoinsFormat, coinPrice)} • ${
-                                        String.format(Locale.US, strings.themeStarsRequiredFormat, theme.requiredStars)
-                                    }",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (canAffordCoins) RadiantGold else MutedLavender,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                        Text(
+                            text = "\u2066$totalStars / ${theme.requiredStars} ★\u2069",
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = RadiantGold,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

@@ -2,17 +2,16 @@ package com.example.data
 
 import com.example.data.local.LevelProgressEntity
 import com.example.data.local.PlayerSettingsEntity
-import com.example.data.local.SlideQuestDao
+import com.example.data.local.SlideQuestDatabase
+import androidx.room.withTransaction
 import com.example.engine.DifficultyTier
 import com.example.engine.SlidePuzzleLevels
 import com.example.monetization.InterstitialReason
 import com.example.monetization.ShopCatalog
 import com.example.monetization.ShopItemId
 import com.example.monetization.SmartAdOfferEngine
-import com.example.monetization.UsdBundleId
 import com.example.monetization.WheelRewardType
 import com.example.ui.i18n.AppLanguage
-import com.example.ui.theme.BoardTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -29,8 +28,9 @@ data class LevelCompletionResult(
 )
 
 class SlideProgressRepository(
-    private val dao: SlideQuestDao
+    private val database: SlideQuestDatabase
 ) {
+    private val dao = database.slideQuestDao()
     fun observeSettings(): Flow<PlayerSettingsEntity> =
         dao.observeSettings().map { it ?: PlayerSettingsEntity() }
 
@@ -39,7 +39,7 @@ class SlideProgressRepository(
             list.associateBy { it.levelNumber }
         }
 
-    suspend fun updatePreferredLanguage(language: AppLanguage) {
+    suspend fun updatePreferredLanguage(language: AppLanguage) = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         dao.upsertSettings(
             current.copy(
@@ -49,7 +49,7 @@ class SlideProgressRepository(
         )
     }
 
-    suspend fun updateSelectedTheme(themeId: String) {
+    suspend fun updateSelectedTheme(themeId: String) = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         dao.upsertSettings(
             current.copy(
@@ -59,7 +59,7 @@ class SlideProgressRepository(
         )
     }
 
-    suspend fun updateAudioSettings(musicEnabled: Boolean, sfxEnabled: Boolean) {
+    suspend fun updateAudioSettings(musicEnabled: Boolean, sfxEnabled: Boolean) = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         dao.upsertSettings(
             current.copy(
@@ -70,13 +70,14 @@ class SlideProgressRepository(
         )
     }
 
-    suspend fun syncRegeneratedHearts(nowMillis: Long = System.currentTimeMillis()): PlayerSettingsEntity {
+    suspend fun syncRegeneratedHearts(nowMillis: Long = System.currentTimeMillis()): PlayerSettingsEntity = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         val status = ShopCatalog.computeHeartsStatus(
             storedHearts = current.hearts,
             lastRegenMillis = current.lastHeartRegenMillis,
             nowMillis = nowMillis,
-            unlimitedUntilMillis = current.unlimitedHeartsUntilMillis
+            unlimitedUntilMillis = current.unlimitedHeartsUntilMillis,
+            maxHearts = current.heartCapacity
         )
         if (!status.isUnlimited && (status.hearts != current.hearts || status.nextAnchorMillis != current.lastHeartRegenMillis)) {
             val updated = current.copy(
@@ -85,21 +86,21 @@ class SlideProgressRepository(
                 updatedAtMillis = nowMillis
             )
             dao.upsertSettings(updated)
-            return updated
+            return@withTransaction updated
         }
-        return current
+        return@withTransaction current
     }
 
-    suspend fun consumeHeart(nowMillis: Long = System.currentTimeMillis()): PlayerSettingsEntity {
+    suspend fun consumeHeart(nowMillis: Long = System.currentTimeMillis()): PlayerSettingsEntity = database.withTransaction {
         val synced = syncRegeneratedHearts(nowMillis)
         // Unlimited hearts protect player from losing hearts
         if (synced.unlimitedHeartsUntilMillis > nowMillis) {
-            return synced
+            return@withTransaction synced
         }
         val nextHearts = (synced.hearts - 1).coerceAtLeast(0)
         val nextAnchor = when {
-            nextHearts >= PlayerSettingsEntity.MAX_HEARTS -> 0L
-            synced.hearts >= PlayerSettingsEntity.MAX_HEARTS -> nowMillis
+            nextHearts >= synced.heartCapacity -> 0L
+            synced.hearts >= synced.heartCapacity -> nowMillis
             synced.lastHeartRegenMillis > 0L -> synced.lastHeartRegenMillis
             else -> nowMillis
         }
@@ -109,98 +110,98 @@ class SlideProgressRepository(
             updatedAtMillis = nowMillis
         )
         dao.upsertSettings(updated)
-        return updated
+        return@withTransaction updated
     }
 
-    suspend fun grantHearts(amount: Int, nowMillis: Long = System.currentTimeMillis()): PlayerSettingsEntity {
+    suspend fun grantHearts(amount: Int, nowMillis: Long = System.currentTimeMillis()): PlayerSettingsEntity = database.withTransaction {
         val synced = syncRegeneratedHearts(nowMillis)
-        val nextHearts = (synced.hearts + amount).coerceIn(0, PlayerSettingsEntity.MAX_HEARTS)
-        val nextAnchor = if (nextHearts >= PlayerSettingsEntity.MAX_HEARTS) 0L else synced.lastHeartRegenMillis
+        val nextHearts = (synced.hearts + amount).coerceIn(0, synced.heartCapacity)
+        val nextAnchor = if (nextHearts >= synced.heartCapacity) 0L else synced.lastHeartRegenMillis
         val updated = synced.copy(
             hearts = nextHearts,
             lastHeartRegenMillis = nextAnchor,
             updatedAtMillis = nowMillis
         )
         dao.upsertSettings(updated)
-        return updated
+        return@withTransaction updated
     }
 
     suspend fun grantUnlimitedHeartsMinutes(
         minutes: Int,
         markAdWatched: Boolean = false,
         nowMillis: Long = System.currentTimeMillis()
-    ): PlayerSettingsEntity {
+    ): PlayerSettingsEntity = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         val baseStart = maxOf(nowMillis, current.unlimitedHeartsUntilMillis)
         val nextUntil = baseStart + minutes.toLong() * 60L * 1000L
         val updated = current.copy(
             unlimitedHeartsUntilMillis = nextUntil,
             lastUnlimitedAdMillis = if (markAdWatched) nowMillis else current.lastUnlimitedAdMillis,
-            hearts = PlayerSettingsEntity.MAX_HEARTS,
+            hearts = current.heartCapacity,
             lastHeartRegenMillis = 0L,
             updatedAtMillis = nowMillis
         )
         dao.upsertSettings(updated)
-        return updated
+        return@withTransaction updated
     }
 
-    suspend fun grantCoins(amount: Int): PlayerSettingsEntity {
+    suspend fun grantCoins(amount: Int): PlayerSettingsEntity = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         val updated = current.copy(
             coins = (current.coins + amount).coerceAtLeast(0),
             updatedAtMillis = System.currentTimeMillis()
         )
         dao.upsertSettings(updated)
-        return updated
+        return@withTransaction updated
     }
 
-    suspend fun grantBonusHints(amount: Int): PlayerSettingsEntity {
+    suspend fun grantBonusHints(amount: Int): PlayerSettingsEntity = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         val updated = current.copy(
             bonusHints = (current.bonusHints + amount).coerceAtLeast(0),
             updatedAtMillis = System.currentTimeMillis()
         )
         dao.upsertSettings(updated)
-        return updated
+        return@withTransaction updated
     }
 
-    suspend fun grantExtraTimeBoosters(amount: Int): PlayerSettingsEntity {
+    suspend fun grantExtraTimeBoosters(amount: Int): PlayerSettingsEntity = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         val updated = current.copy(
             extraTimeBoosters = (current.extraTimeBoosters + amount).coerceAtLeast(0),
             updatedAtMillis = System.currentTimeMillis()
         )
         dao.upsertSettings(updated)
-        return updated
+        return@withTransaction updated
     }
 
-    suspend fun consumeBonusHint(): Boolean {
+    suspend fun consumeBonusHint(): Boolean = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
-        if (current.bonusHints <= 0) return false
+        if (current.bonusHints <= 0) return@withTransaction false
         dao.upsertSettings(
             current.copy(
                 bonusHints = current.bonusHints - 1,
                 updatedAtMillis = System.currentTimeMillis()
             )
         )
-        return true
+        return@withTransaction true
     }
 
-    suspend fun consumeExtraTimeBooster(): Boolean {
+    suspend fun consumeExtraTimeBooster(): Boolean = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
-        if (current.extraTimeBoosters <= 0) return false
+        if (current.extraTimeBoosters <= 0) return@withTransaction false
         dao.upsertSettings(
             current.copy(
                 extraTimeBoosters = current.extraTimeBoosters - 1,
                 updatedAtMillis = System.currentTimeMillis()
             )
         )
-        return true
+        return@withTransaction true
     }
 
-    suspend fun resetWinStreak() {
+    suspend fun resetWinStreak() = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
-        if (current.winStreak == 0) return
+        if (current.winStreak == 0) return@withTransaction
         dao.upsertSettings(
             current.copy(
                 winStreak = 0,
@@ -209,7 +210,7 @@ class SlideProgressRepository(
         )
     }
 
-    suspend fun recordInterstitialShown() {
+    suspend fun recordInterstitialShown() = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
         dao.upsertSettings(
             current.copy(
@@ -222,22 +223,25 @@ class SlideProgressRepository(
     suspend fun purchaseShopItem(
         itemId: ShopItemId,
         nowMillis: Long = System.currentTimeMillis()
-    ): Boolean {
-        val item = ShopCatalog.items.firstOrNull { it.id == itemId } ?: return false
+    ): Boolean = database.withTransaction {
+        val catalogItem = ShopCatalog.items.firstOrNull { it.id == itemId } ?: return@withTransaction false
         val synced = syncRegeneratedHearts(nowMillis)
-        if (synced.coins < item.coinPrice) return false
+        if (!ShopCatalog.isAvailable(catalogItem, synced)) return@withTransaction false
+        val item = ShopCatalog.itemForHearts(catalogItem, synced.hearts, synced.heartCapacity)
+        if (synced.coins < item.coinPrice) return@withTransaction false
 
         val isUnlimited = synced.unlimitedHeartsUntilMillis > nowMillis
         val updated = when (itemId) {
             ShopItemId.HEART_SPEEDUP_5M -> {
-                if (isUnlimited || synced.hearts >= PlayerSettingsEntity.MAX_HEARTS) return false
+                if (isUnlimited || synced.hearts >= synced.heartCapacity) return@withTransaction false
                 val shiftMs = ShopCatalog.HEART_SPEEDUP_MINUTES.toLong() * 60L * 1000L
                 val baseAnchor = if (synced.lastHeartRegenMillis > 0L) synced.lastHeartRegenMillis else nowMillis
                 val shiftedAnchor = (baseAnchor - shiftMs).coerceAtLeast(1L)
                 val recomputed = ShopCatalog.computeHeartsStatus(
                     storedHearts = synced.hearts,
                     lastRegenMillis = shiftedAnchor,
-                    nowMillis = nowMillis
+                    nowMillis = nowMillis,
+                    maxHearts = synced.heartCapacity
                 )
                 synced.copy(
                     coins = synced.coins - item.coinPrice,
@@ -248,21 +252,34 @@ class SlideProgressRepository(
             }
 
             ShopItemId.HEART_ONE -> {
-                if (isUnlimited || synced.hearts >= PlayerSettingsEntity.MAX_HEARTS) return false
-                val nextH = (synced.hearts + 1).coerceAtMost(PlayerSettingsEntity.MAX_HEARTS)
+                if (isUnlimited || synced.hearts >= synced.heartCapacity) return@withTransaction false
+                val nextH = (synced.hearts + 1).coerceAtMost(synced.heartCapacity)
                 synced.copy(
                     coins = synced.coins - item.coinPrice,
                     hearts = nextH,
-                    lastHeartRegenMillis = if (nextH >= PlayerSettingsEntity.MAX_HEARTS) 0L else synced.lastHeartRegenMillis,
+                    lastHeartRegenMillis = if (nextH >= synced.heartCapacity) 0L else synced.lastHeartRegenMillis,
+                    updatedAtMillis = nowMillis
+                )
+            }
+
+            ShopItemId.FIVE_HEARTS -> {
+                val completed = dao.getAllLevelProgressOnce().map { it.levelNumber }.toSet()
+                if ((1 until SlidePuzzleLevels.DOUBLE_GATE_START).any { it !in completed }) {
+                    return@withTransaction false
+                }
+                synced.copy(
+                    coins = synced.coins - item.coinPrice,
+                    fiveHeartsUnlocked = true,
+                    hearts = synced.hearts + 2,
                     updatedAtMillis = nowMillis
                 )
             }
 
             ShopItemId.HEART_FULL -> {
-                if (isUnlimited || synced.hearts >= PlayerSettingsEntity.MAX_HEARTS) return false
+                if (isUnlimited || synced.hearts >= synced.heartCapacity) return@withTransaction false
                 synced.copy(
                     coins = synced.coins - item.coinPrice,
-                    hearts = PlayerSettingsEntity.MAX_HEARTS,
+                    hearts = synced.heartCapacity,
                     lastHeartRegenMillis = 0L,
                     updatedAtMillis = nowMillis
                 )
@@ -291,107 +308,34 @@ class SlideProgressRepository(
                 synced.copy(
                     coins = synced.coins - item.coinPrice,
                     unlimitedHeartsUntilMillis = baseStart + 15L * 60L * 1000L,
-                    hearts = PlayerSettingsEntity.MAX_HEARTS,
+                    hearts = synced.heartCapacity,
                     lastHeartRegenMillis = 0L,
                     updatedAtMillis = nowMillis
                 )
             }
         }
         dao.upsertSettings(updated)
-        return true
-    }
-
-    suspend fun purchaseUsdBundle(
-        bundleId: UsdBundleId,
-        nowMillis: Long = System.currentTimeMillis()
-    ): Int {
-        val current = dao.getSettings() ?: PlayerSettingsEntity()
-        if (bundleId == UsdBundleId.PIGGY_BANK) {
-            val cooldownLeft = ShopCatalog.piggyCooldownRemainingMillis(current.lastPiggyBreakMillis, nowMillis)
-            val clampedPiggy = current.piggyBankCoins.coerceIn(0, PlayerSettingsEntity.PIGGY_BANK_CAPACITY)
-            if (clampedPiggy < PlayerSettingsEntity.PIGGY_BANK_CAPACITY || cooldownLeft > 0L) return 0
-            val payout = clampedPiggy
-            dao.upsertSettings(
-                current.copy(
-                    coins = current.coins + payout,
-                    piggyBankCoins = 0,
-                    lastPiggyBreakMillis = nowMillis,
-                    updatedAtMillis = nowMillis
-                )
-            )
-            return payout
-        }
-
-        val bundle = if (bundleId == UsdBundleId.STARTER_FLASH) {
-            if (current.starterOfferClaimed) return 0
-            ShopCatalog.starterFlashBundle
-        } else {
-            ShopCatalog.usdBundles.firstOrNull { it.id == bundleId } ?: return 0
-        }
-
-        val nextUnlimited = if (bundle.unlimitedHeartsMinutes > 0) {
-            maxOf(nowMillis, current.unlimitedHeartsUntilMillis) +
-                bundle.unlimitedHeartsMinutes.toLong() * 60L * 1000L
-        } else {
-            current.unlimitedHeartsUntilMillis
-        }
-
-        dao.upsertSettings(
-            current.copy(
-                adsRemoved = current.adsRemoved || bundle.removesAds,
-                unlimitedHeartsUntilMillis = nextUnlimited,
-                hearts = if (bundle.unlimitedHeartsMinutes > 0) PlayerSettingsEntity.MAX_HEARTS else current.hearts,
-                lastHeartRegenMillis = if (bundle.unlimitedHeartsMinutes > 0) 0L else current.lastHeartRegenMillis,
-                coins = current.coins + bundle.coins,
-                bonusHints = current.bonusHints + bundle.hints,
-                extraTimeBoosters = current.extraTimeBoosters + bundle.extraTime,
-                starterOfferClaimed = current.starterOfferClaimed || (bundleId == UsdBundleId.STARTER_FLASH),
-                updatedAtMillis = nowMillis
-            )
-        )
-        return bundle.coins
-    }
-
-    suspend fun purchaseThemeWithCoins(theme: BoardTheme): Boolean {
-        val price = ShopCatalog.themeCoinPrice(theme)
-        val current = dao.getSettings() ?: PlayerSettingsEntity()
-        val purchased = current.purchasedThemesSet()
-        if (purchased.contains(theme.id)) {
-            updateSelectedTheme(theme.id)
-            return true
-        }
-        if (current.coins < price) return false
-
-        val nextPurchased = (purchased + theme.id).joinToString(",")
-        dao.upsertSettings(
-            current.copy(
-                coins = current.coins - price,
-                purchasedThemeIds = nextPurchased,
-                selectedThemeId = theme.id,
-                updatedAtMillis = System.currentTimeMillis()
-            )
-        )
-        return true
+        return@withTransaction true
     }
 
     suspend fun applyDailyWheelSpin(
         reward: WheelRewardType,
         usedAd: Boolean,
-        dayEpoch: Long,
+        expectedWindowStart: Long,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
+    ): Boolean = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
-        val sameDay = current.lastDailyWheelDay == dayEpoch
-        val nextAdSpins = when {
-            !sameDay && !usedAd -> 0
-            !sameDay && usedAd -> 1
-            usedAd -> current.dailyWheelAdSpinsUsed + 1
-            else -> current.dailyWheelAdSpinsUsed
+        val status = ShopCatalog.wheelStatus(current, nowMillis)
+        val allowed = if (usedAd) {
+            status.adAvailable && status.startMillis == expectedWindowStart
+        } else {
+            status.freeAvailable
         }
+        if (!allowed) return@withTransaction false
 
         var updated = current.copy(
-            lastDailyWheelDay = dayEpoch,
-            dailyWheelAdSpinsUsed = nextAdSpins,
+            wheelWindowStartMillis = if (usedAd) status.startMillis else nowMillis,
+            dailyWheelAdSpinsUsed = if (usedAd) 1 else 0,
             updatedAtMillis = nowMillis
         )
         updated = when (reward) {
@@ -402,26 +346,28 @@ class SlideProgressRepository(
             WheelRewardType.HINT_1 -> updated.copy(bonusHints = updated.bonusHints + 1)
             WheelRewardType.EXTRA_TIME_1 -> updated.copy(extraTimeBoosters = updated.extraTimeBoosters + 1)
             WheelRewardType.HEART_1 -> {
-                val nextH = (updated.hearts + 1).coerceAtMost(PlayerSettingsEntity.MAX_HEARTS)
+                val nextH = (updated.hearts + 1).coerceAtMost(updated.heartCapacity)
                 updated.copy(
                     hearts = nextH,
-                    lastHeartRegenMillis = if (nextH >= PlayerSettingsEntity.MAX_HEARTS) 0L else updated.lastHeartRegenMillis
+                    lastHeartRegenMillis = if (nextH >= updated.heartCapacity) 0L else updated.lastHeartRegenMillis
                 )
             }
             WheelRewardType.UNLIMITED_10M -> {
                 val baseStart = maxOf(nowMillis, updated.unlimitedHeartsUntilMillis)
                 updated.copy(
                     unlimitedHeartsUntilMillis = baseStart + 10L * 60L * 1000L,
-                    hearts = PlayerSettingsEntity.MAX_HEARTS,
+                    hearts = updated.heartCapacity,
                     lastHeartRegenMillis = 0L
                 )
             }
         }
         dao.upsertSettings(updated)
+        true
     }
 
-    suspend fun claimMilestoneChest(milestoneLevel: Int, doubled: Boolean) {
+    suspend fun claimMilestoneChest(milestoneLevel: Int, doubled: Boolean) = database.withTransaction {
         val current = dao.getSettings() ?: PlayerSettingsEntity()
+        if (milestoneLevel <= current.lastClaimedMilestone) return@withTransaction
         val mult = if (doubled) 2 else 1
         dao.upsertSettings(
             current.copy(
@@ -439,7 +385,7 @@ class SlideProgressRepository(
         difficulty: DifficultyTier,
         moves: Int,
         stars: Int
-    ): LevelCompletionResult {
+    ): LevelCompletionResult = database.withTransaction {
         val boundedLevel = levelNumber.coerceIn(1, SlidePuzzleLevels.TOTAL_LEVELS)
         val boundedMoves = moves.coerceIn(1, 999)
         val boundedStars = stars.coerceIn(1, 3)
@@ -533,7 +479,7 @@ class SlideProgressRepository(
             )
         )
 
-        return LevelCompletionResult(
+        return@withTransaction LevelCompletionResult(
             baseCoins = baseCoins,
             streakBonusCoins = streakBonus,
             totalCoinsEarned = totalEarned,

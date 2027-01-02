@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -21,6 +22,7 @@ data class PlayerSettingsEntity(
     val selectedThemeId: String = "royal_gem",
     val coins: Int = STARTING_COINS,
     val hearts: Int = MAX_HEARTS,
+    val fiveHeartsUnlocked: Boolean = false,
     val lastHeartRegenMillis: Long = 0L,
     val bonusHints: Int = 1,
     val extraTimeBoosters: Int = 1,
@@ -33,7 +35,7 @@ data class PlayerSettingsEntity(
     val lastUnlimitedAdMillis: Long = 0L,
     val piggyBankCoins: Int = 0,
     val winStreak: Int = 0,
-    val lastDailyWheelDay: Long = 0L,
+    @ColumnInfo(name = "lastDailyWheelDay") val wheelWindowStartMillis: Long = 0L,
     val dailyWheelAdSpinsUsed: Int = 0,
     val lastClaimedMilestone: Int = 0,
     val starterOfferClaimed: Boolean = false,
@@ -43,6 +45,8 @@ data class PlayerSettingsEntity(
     val lastPiggyBreakMillis: Long = 0L,
     val updatedAtMillis: Long = System.currentTimeMillis()
 ) {
+    val heartCapacity: Int get() = if (fiveHeartsUnlocked) 5 else MAX_HEARTS
+
     fun purchasedThemesSet(): Set<String> =
         purchasedThemeIds.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 

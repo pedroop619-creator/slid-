@@ -54,6 +54,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import com.example.ui.i18n.AppLanguage
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -78,11 +84,13 @@ fun SlideBoardCanvas(
     isSolved: Boolean,
     isLocked: Boolean,
     exitLabel: String,
-    boardTheme: BoardTheme = BoardThemes.RoyalGem,
+    language: AppLanguage,
     onBlockMoved: (blockId: String, targetPos: Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    boardTheme: BoardTheme = BoardThemes.RoyalGem
 ) {
     val latestBlocks by rememberUpdatedState(blocks)
+    val exitRows = blocks.filter { it.isHero }.map { it.row }
     val latestOnMoved by rememberUpdatedState(onBlockMoved)
     val haptic = LocalHapticFeedback.current
 
@@ -110,9 +118,9 @@ fun SlideBoardCanvas(
             contentAlignment = Alignment.Center
         ) {
             val boardOuterSize = minOf(maxWidth, maxHeight)
-            val framePadding = 16.dp
+            val framePadding = 8.dp
             val exitTabWidth = 20.dp
-            val innerGridSize = (boardOuterSize - framePadding * 2 - exitTabWidth).coerceAtLeast(180.dp)
+            val innerGridSize = (boardOuterSize - framePadding * 2 - exitTabWidth).coerceAtLeast(1.dp)
             val density = LocalDensity.current
             val cellSizeDp = innerGridSize / SlidePuzzleEngine.GRID_SIZE
             val cellSizePx = with(density) { cellSizeDp.toPx() }
@@ -171,46 +179,48 @@ fun SlideBoardCanvas(
                 )
 
                 // 3D Glowing Exit Tunnel (animated strictly in drawBehind without recomposition)
-                Box(
-                    modifier = Modifier
-                        .offset(
-                            x = innerGridSize + framePadding - 4.dp,
-                            y = framePadding + cellSizeDp * SlidePuzzleEngine.EXIT_ROW
-                        )
-                        .size(width = framePadding + exitTabWidth + 4.dp, height = cellSizeDp)
-                        .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
-                        .drawWithCache {
-                            val rail = Path().apply {
-                                moveTo(8.dp.toPx(), 4.dp.toPx())
-                                lineTo(size.width - 5.dp.toPx(), 4.dp.toPx())
-                                lineTo(size.width - 5.dp.toPx(), size.height - 4.dp.toPx())
-                                lineTo(8.dp.toPx(), size.height - 4.dp.toPx())
-                            }
-                            val rim = Stroke(
-                                width = 4.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
+                for (exitRow in exitRows) {
+                    Box(
+                        modifier = Modifier
+                            .offset(
+                                x = innerGridSize + framePadding - 4.dp,
+                                y = framePadding + cellSizeDp * exitRow
                             )
-                            val tunnel = Brush.verticalGradient(
-                                listOf(Color(0xFF063D2C), EmeraldMintDark.copy(alpha = 0.28f), Color(0xFF063D2C))
-                            )
-                            onDrawBehind {
-                                drawRect(brush = tunnel)
-                                drawPath(
-                                    path = rail,
-                                    color = EmeraldMint.copy(alpha = 0.72f + 0.28f * pulseAlphaState.value),
-                                    style = rim
+                            .size(width = framePadding + exitTabWidth + 4.dp, height = cellSizeDp)
+                            .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
+                            .drawWithCache {
+                                val rail = Path().apply {
+                                    moveTo(8.dp.toPx(), 4.dp.toPx())
+                                    lineTo(size.width - 5.dp.toPx(), 4.dp.toPx())
+                                    lineTo(size.width - 5.dp.toPx(), size.height - 4.dp.toPx())
+                                    lineTo(8.dp.toPx(), size.height - 4.dp.toPx())
+                                }
+                                val rim = Stroke(
+                                    width = 4.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
                                 )
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = exitLabel,
-                        tint = EmeraldMintLight,
-                        modifier = Modifier.size(24.dp)
-                    )
+                                val tunnel = Brush.verticalGradient(
+                                    listOf(Color(0xFF063D2C), EmeraldMintDark.copy(alpha = 0.28f), Color(0xFF063D2C))
+                                )
+                                onDrawBehind {
+                                    drawRect(brush = tunnel)
+                                    drawPath(
+                                        path = rail,
+                                        color = EmeraldMint.copy(alpha = 0.72f + 0.28f * pulseAlphaState.value),
+                                        style = rim
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = exitLabel,
+                            tint = EmeraldMintLight,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
 
                 // 3D Recessed Inner Play Chamber
@@ -259,13 +269,13 @@ fun SlideBoardCanvas(
                                 )
                             ),
                             topLeft = Offset(0f, cellH * SlidePuzzleEngine.EXIT_ROW),
-                            size = Size(size.width, cellH)
+                            size = Size(size.width, cellH * exitRows.size)
                         )
 
                         // 3D Sunken Cell Tiles
                         for (r in 0 until SlidePuzzleEngine.GRID_SIZE) {
                             for (c in 0 until SlidePuzzleEngine.GRID_SIZE) {
-                                val isExitRow = r == SlidePuzzleEngine.EXIT_ROW
+                                val isExitRow = r in exitRows
                                 val x = c * cellW + gap
                                 val y = r * cellH + gap
                                 val w = cellW - gap * 2
@@ -348,6 +358,7 @@ fun SlideBoardCanvas(
                             val isHinted = activeHint?.blockId == block.id && !isSolved && !isLocked
                             Draggable3DSlideBlock(
                                 block = block,
+                                language = language,
                                 boardTheme = boardTheme,
                                 cellSizePx = cellSizePx,
                                 isHinted = isHinted,
@@ -405,6 +416,7 @@ fun SlideBoardCanvas(
 @Composable
 private fun Draggable3DSlideBlock(
     block: PuzzleBlock,
+    language: AppLanguage,
     boardTheme: BoardTheme,
     cellSizePx: Float,
     isHinted: Boolean,
@@ -472,6 +484,45 @@ private fun Draggable3DSlideBlock(
             .size(width = blockWidthDp, height = blockHeightDp)
             .padding(2.dp)
             .testTag("puzzle_block_${block.id}")
+            .semantics {
+                val ar = language == AppLanguage.ARABIC
+                val horizontal = block.orientation == Orientation.HORIZONTAL
+                val piece = when {
+                    block.isHero -> if (ar) "القطعة الذهبية" else "Gold block"
+                    horizontal -> if (ar) "قطعة أفقية" else "Horizontal block"
+                    else -> if (ar) "قطعة عمودية" else "Vertical block"
+                }
+                contentDescription = if (ar) {
+                    "$piece، الصف ${block.row + 1}، العمود ${block.col + 1}، الطول ${block.length}"
+                } else {
+                    "$piece, row ${block.row + 1}, column ${block.col + 1}, length ${block.length}"
+                }
+                if (isSolved || isLocked) {
+                    disabled()
+                } else {
+                    val bounds = SlidePuzzleEngine.computeSlideBounds(getLatestBlocks(), block.id)
+                    customActions = buildList {
+                        if (basePos > bounds.minPos) {
+                            val label = if (horizontal) {
+                                if (ar) "يسارًا" else "Left"
+                            } else if (ar) "أعلى" else "Up"
+                            add(CustomAccessibilityAction(label) {
+                                latestOnCommit(basePos - 1)
+                                true
+                            })
+                        }
+                        if (basePos < bounds.maxPos) {
+                            val label = if (horizontal) {
+                                if (ar) "يمينًا" else "Right"
+                            } else if (ar) "أسفل" else "Down"
+                            add(CustomAccessibilityAction(label) {
+                                latestOnCommit(basePos + 1)
+                                true
+                            })
+                        }
+                    }
+                }
+            }
             .pointerInput(block.id, cellSizePx, isSolved, isLocked) {
                 if (isSolved || isLocked) return@pointerInput
                 detectDragGestures(

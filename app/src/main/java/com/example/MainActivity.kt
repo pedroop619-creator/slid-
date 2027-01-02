@@ -4,6 +4,9 @@ import android.animation.ValueAnimator
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.core.content.edit
+import com.example.data.PuzzleCheckpoint
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -50,9 +53,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.SlideProgressRepository
 import com.example.data.local.SlideQuestDatabase
 import com.example.engine.SlidePuzzleLevels
-import com.example.monetization.ShopCatalog
 import com.example.monetization.ShopTab
-import com.example.monetization.UsdBundleId
+import com.example.monetization.AdMobManager
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.example.ui.GameScreen
 import com.example.ui.LevelTutorial
 import com.example.ui.HomeScreen
@@ -60,15 +65,11 @@ import com.example.ui.WorldIslandsScreen
 import com.example.ui.WorldPathScreen
 import com.example.ui.components.AnimatedSplashScreen
 import com.example.ui.components.DailyLuckyWheelDialog
-import com.example.ui.components.InterstitialAdDialog
 import com.example.ui.components.LightGatePortalOverlay
 import com.example.ui.components.MilestoneChestDialog
 import com.example.ui.components.OutOfHeartsDialog
-import com.example.ui.components.PiggyBankDialog
-import com.example.ui.components.RewardedAdDialog
 import com.example.ui.components.SharedAnchoredTopHud
 import com.example.ui.components.ShopDialog
-import com.example.ui.components.StarterFlashOfferDialog
 import com.example.ui.i18n.stringsFor
 import com.example.ui.theme.SlideQuestTheme
 import com.example.viewmodel.AppScreen
@@ -99,14 +100,18 @@ private fun SlideQuestApp() {
                 }
                 val database = SlideQuestDatabase.getInstance(app)
                 SlideQuestViewModel(
-                    repository = SlideProgressRepository(database.slideQuestDao()),
-                    audioEngine = com.example.audio.SlideAudioEngine(app)
+                    repository = SlideProgressRepository(database),
+                    checkpoint = PuzzleCheckpoint(app),
+                    audioEngine = com.example.audio.SlideAudioEngine(app),
+                    ads = AdMobManager(app)
                 )
             }
         }
     )
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalActivity.current
+    LaunchedEffect(activity) { if (activity != null) viewModel.ads.attach(activity) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -126,14 +131,13 @@ private fun SlideQuestApp() {
     val localProgress by viewModel.localProgress.collectAsStateWithLifecycle()
     val selectedWorldId by viewModel.selectedWorldId.collectAsStateWithLifecycle()
     val puzzleState by viewModel.puzzleState.collectAsStateWithLifecycle()
-    val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
-    val interstitialAdState by viewModel.interstitialAdState.collectAsStateWithLifecycle()
     val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
+    val adVisible by viewModel.adVisible.collectAsStateWithLifecycle()
+    val adUnavailable by viewModel.adUnavailable.collectAsStateWithLifecycle()
     val shopState by viewModel.shopState.collectAsStateWithLifecycle()
     val showOutOfHeartsDialog by viewModel.showOutOfHeartsDialog.collectAsStateWithLifecycle()
-    val showPiggyBankDialog by viewModel.showPiggyBankDialog.collectAsStateWithLifecycle()
-    val showStarterOfferDialog by viewModel.showStarterOfferDialog.collectAsStateWithLifecycle()
     val dailyWheelState by viewModel.dailyWheelState.collectAsStateWithLifecycle()
+    val wheelStatus by viewModel.wheelStatus.collectAsStateWithLifecycle()
     val milestoneChestState by viewModel.milestoneChestState.collectAsStateWithLifecycle()
     val heartsStatus by viewModel.heartsStatus.collectAsStateWithLifecycle()
     val authoritativeCoins by viewModel.authoritativeCoins.collectAsStateWithLifecycle()
@@ -173,7 +177,6 @@ private fun SlideQuestApp() {
 
     val totalStars = localProgress.levels.values.sumOf { it.stars }
     val strings = stringsFor(language)
-    val starterAvailable = viewModel.isStarterOfferAvailable(localProgress)
     val unlimitedAdReady = viewModel.isUnlimitedHeartsAdReadyNow()
 
     SlideQuestTheme(language = language) {
@@ -244,23 +247,19 @@ private fun SlideQuestApp() {
                                         language = language,
                                         localProgress = localProgress,
                                         selectedWorldId = selectedWorldId,
-                                        selectedTheme = selectedTheme,
                                         musicEnabled = musicEnabled,
                                         sfxEnabled = sfxEnabled,
                                         highestUnlockedLevel = viewModel.highestUnlockedLevel(localProgress),
-                                        freeWheelSpinReady = viewModel.isDailyFreeSpinAvailable(localProgress.settings),
-                                        starterOfferAvailable = starterAvailable,
+                                        wheelStatus = wheelStatus,
+                                        onPrivacyOptions = if (viewModel.ads.privacyOptionsRequired) viewModel.ads::showPrivacyOptions else null,
                                         topHudClearance = 70.dp,
                                         onPlayClick = viewModel::openWorlds,
-                                        onOpenShop = { viewModel.openShop(ShopTab.BUNDLES) },
-                                        onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
+                                        onOpenShop = { viewModel.openShop(ShopTab.ITEMS) },
                                         onOpenDailyWheel = viewModel::openDailyWheel,
-                                        onOpenPiggyBank = viewModel::openPiggyBank,
-                                        onOpenStarterOffer = viewModel::openStarterOffer,
                                         onToggleMusic = viewModel::toggleMusic,
                                         onToggleSfx = viewModel::toggleSfx,
                                         onToggleLanguage = viewModel::toggleLanguage,
-                                        islandArtModifier = sharedIslandArt(1)
+                                        modifier = sharedIslandArt(1)
                                     )
                                 }
 
@@ -269,6 +268,7 @@ private fun SlideQuestApp() {
                                         language = language,
                                         completedLevels = localProgress.levels.keys,
                                         state = worldMapState,
+                                        showBanner = viewModel.ads.canShowAds && !localProgress.settings.adsRemoved && !shopState.isOpen,
                                         onBack = viewModel::backToHome,
                                         onOpenWorld = viewModel::openWorld,
                                         artModifier = sharedIslandArt
@@ -286,9 +286,8 @@ private fun SlideQuestApp() {
                                         topHudClearance = 70.dp,
                                         onBack = viewModel::backToWorldMap,
                                         onOpenLevel = viewModel::openLevel,
-                                        onOpenRemoveAds = { viewModel.openShop(ShopTab.BUNDLES) },
                                         onOpenMilestoneChest = viewModel::openMilestoneChestIfReady,
-                                        islandArtModifier = sharedIslandArt(activeScreen.worldId)
+                                        modifier = sharedIslandArt(activeScreen.worldId)
                                     )
                                 }
 
@@ -302,7 +301,7 @@ private fun SlideQuestApp() {
                                         bonusHints = localProgress.settings.bonusHints,
                                         extraTimeBoosters = localProgress.settings.extraTimeBoosters,
                                         isShopOpen = shopState.isOpen,
-                                        isAdVisible = rewardedAdState.isVisible || interstitialAdState.isVisible,
+                                        isAdVisible = adVisible,
                                         boardTheme = selectedTheme,
                                         musicEnabled = musicEnabled,
                                         sfxEnabled = sfxEnabled,
@@ -320,7 +319,6 @@ private fun SlideQuestApp() {
                                         onRescueTwoMovesAd = viewModel::watchAdForLossRescue,
                                         onProtectStreakAd = viewModel::watchAdForStreakShield,
                                         onOpenShop = { viewModel.openShop(ShopTab.ITEMS) },
-                                        onOpenThemes = { viewModel.openShop(ShopTab.THEMES) },
                                         onToggleMusic = viewModel::toggleMusic,
                                         onToggleSfx = viewModel::toggleSfx
                                     )
@@ -333,7 +331,7 @@ private fun SlideQuestApp() {
 
             if (showTutorial && screen == AppScreen.Game(1)) {
                 LevelTutorial(language) {
-                    tutorialPrefs.edit().putBoolean("level_one_seen", true).apply()
+                    tutorialPrefs.edit { putBoolean("level_one_seen", true) }
                     showTutorial = false
                 }
             }
@@ -355,11 +353,7 @@ private fun SlideQuestApp() {
                             AppScreen.Home -> Unit
                         }
                     },
-                    onOpenShop = {
-                        viewModel.openShop(
-                            if (screen is AppScreen.Home) ShopTab.BUNDLES else ShopTab.ITEMS
-                        )
-                    },
+                    onOpenShop = { viewModel.openShop(ShopTab.ITEMS) },
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
 
@@ -378,16 +372,13 @@ private fun SlideQuestApp() {
                 totalStars = totalStars,
                 selectedTheme = selectedTheme,
                 unlimitedAdReady = unlimitedAdReady,
-                starterOfferAvailable = starterAvailable,
                 onSelectTab = viewModel::selectShopTab,
-                onPurchaseUsdBundle = viewModel::purchaseUsdBundle,
                 onPurchaseItem = viewModel::purchaseShopItem,
-                onSelectOrPurchaseTheme = viewModel::selectOrPurchaseTheme,
+                onSelectTheme = viewModel::selectTheme,
                 onWatchAdForUnlimitedOrHeart = viewModel::watchAdForUnlimitedOrHeart,
                 onWatchAdForCoins = viewModel::watchAdForCoins,
                 onWatchAdForHint = viewModel::watchAdForShopHint,
                 onWatchAdForShortfall = viewModel::watchAdForShopShortfall,
-                onOpenPiggyBank = viewModel::openPiggyBank,
                 onDismiss = viewModel::closeShop
             )
         }
@@ -403,37 +394,13 @@ private fun SlideQuestApp() {
             )
         }
 
-        if (!showSplash && showPiggyBankDialog) {
-            val piggyCooldown = ShopCatalog.piggyCooldownRemainingMillis(
-                lastPiggyBreakMillis = localProgress.settings.lastPiggyBreakMillis,
-                nowMillis = System.currentTimeMillis()
-            )
-            PiggyBankDialog(
-                strings = strings,
-                piggyCoins = localProgress.settings.piggyBankCoins,
-                cooldownRemainingMillis = piggyCooldown,
-                onBreakPiggyBank = { viewModel.purchaseUsdBundle(UsdBundleId.PIGGY_BANK) },
-                onDismiss = viewModel::closePiggyBank
-            )
-        }
-
-        if (!showSplash && showStarterOfferDialog) {
-            StarterFlashOfferDialog(
-                language = language,
-                strings = strings,
-                onBuyStarterOffer = { viewModel.purchaseUsdBundle(UsdBundleId.STARTER_FLASH) },
-                onDismiss = viewModel::closeStarterOffer
-            )
-        }
-
         if (!showSplash && dailyWheelState.isOpen) {
             DailyLuckyWheelDialog(
                 language = language,
                 strings = strings,
                 wheelState = dailyWheelState,
                 winStreak = localProgress.settings.winStreak,
-                freeSpinAvailable = viewModel.isDailyFreeSpinAvailable(localProgress.settings),
-                adSpinsRemaining = viewModel.dailyWheelAdSpinsRemaining(localProgress.settings),
+                wheelStatus = wheelStatus,
                 onSpinFree = viewModel::spinDailyWheelFree,
                 onWatchAdSpin = viewModel::watchAdForWheelSpin,
                 onDismiss = viewModel::closeDailyWheel
@@ -450,21 +417,13 @@ private fun SlideQuestApp() {
             )
         }
 
-        if (!showSplash && rewardedAdState.isVisible) {
-            RewardedAdDialog(
-                strings = strings,
-                adState = rewardedAdState,
-                onClaimReward = viewModel::claimRewardedAdReward,
-                onDismiss = viewModel::dismissRewardedAd
-            )
-        }
-
-        if (!showSplash && interstitialAdState.isVisible) {
-            InterstitialAdDialog(
-                strings = strings,
-                interstitialState = interstitialAdState,
-                onContinue = viewModel::dismissInterstitial,
-                onRemoveAdsClick = viewModel::openRemoveAdsFromInterstitial
+        if (adUnavailable) {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissAdUnavailable,
+                text = { Text(strings.adUnavailable) },
+                confirmButton = {
+                    TextButton(onClick = viewModel::dismissAdUnavailable) { Text(strings.closeButtonLabel) }
+                }
             )
         }
     }

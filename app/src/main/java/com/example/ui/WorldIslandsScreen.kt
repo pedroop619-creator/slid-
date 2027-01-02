@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.engine.SlidePuzzleLevels
+import com.example.monetization.WorldMapBanner
 import com.example.ui.components.Card3D
 import com.example.ui.components.CartoonWorldBackdrop
 import com.example.ui.components.WorldIslandArt
@@ -50,6 +51,7 @@ fun WorldIslandsScreen(
     language: AppLanguage,
     completedLevels: Set<Int>,
     state: LazyGridState,
+    showBanner: Boolean,
     onBack: () -> Unit,
     onOpenWorld: (Int) -> Unit,
     artModifier: @Composable (Int) -> Modifier
@@ -59,6 +61,7 @@ fun WorldIslandsScreen(
     val unlocked = SlidePuzzleLevels.unlockedWorlds(completedLevels).map { it.id }.toSet()
     Scaffold(
         containerColor = NightIndigoBg,
+        bottomBar = { if (showBanner) WorldMapBanner() },
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().testTag("world_islands_screen")) {

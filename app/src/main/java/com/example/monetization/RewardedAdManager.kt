@@ -2,18 +2,9 @@ package com.example.monetization
 
 import com.example.engine.DifficultyTier
 
-/**
- * Standard Google AdMob Test Unit IDs kept cleanly isolated in one place
- * so production release builds can swap IDs without touching gameplay code.
- */
-object AdMobUnitIds {
-    const val BANNER_WORLDS = "ca-app-pub-3940256099942544/6300978111"
-    const val INTERSTITIAL_LEVEL_WIN = "ca-app-pub-3940256099942544/1033173712"
-    const val REWARDED_SMART_OFFER = "ca-app-pub-3940256099942544/5224354917"
-}
-
 enum class AdRewardType {
     HINT,
+    SHOP_HINT,
     HEART,
     COINS,
     DOUBLE_VICTORY_COINS,
@@ -25,26 +16,10 @@ enum class AdRewardType {
     MILESTONE_CHEST_DOUBLE
 }
 
-data class RewardedAdUiState(
-    val isVisible: Boolean = false,
-    val rewardType: AdRewardType = AdRewardType.HINT,
-    val customRewardAmount: Int = 0,
-    val remainingSeconds: Int = 0,
-    val totalSeconds: Int = 3,
-    val canClaimReward: Boolean = false
-)
-
 enum class InterstitialReason {
     THREE_WINS_MILESTONE,
     LEGENDARY_LEVEL_WIN
 }
-
-data class InterstitialAdUiState(
-    val isVisible: Boolean = false,
-    val reason: InterstitialReason = InterstitialReason.THREE_WINS_MILESTONE,
-    val remainingSeconds: Int = 0,
-    val canDismiss: Boolean = false
-)
 
 /**
  * Contextual shortfall prompt shown in Shop when player is 1..100 coins short.
@@ -91,21 +66,4 @@ object SmartAdOfferEngine {
         if (lastWatchedMillis <= 0L) return true
         return (nowMillis - lastWatchedMillis) >= UNLIMITED_AD_COOLDOWN_MILLIS
     }
-}
-
-/**
- * Strictly decoupled monetization contract kept separate from puzzle engine logic.
- * Production builds can bind Google Mobile Ads SDK RewardedAd / InterstitialAd here.
- */
-interface RewardedAdManager {
-    val rewardDurationSeconds: Int
-    val interstitialDurationSeconds: Int
-    fun isRewardedAdReady(): Boolean
-}
-
-class LocalRewardedAdPreviewManager(
-    override val rewardDurationSeconds: Int = 3,
-    override val interstitialDurationSeconds: Int = 2
-) : RewardedAdManager {
-    override fun isRewardedAdReady(): Boolean = true
 }

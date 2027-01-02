@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -65,7 +64,6 @@ import com.example.engine.DifficultyTier
 import com.example.engine.PuzzleLevel
 import com.example.engine.PuzzleWorld
 import com.example.engine.SlidePuzzleLevels
-import com.example.monetization.AdMobUnitIds
 import com.example.monetization.ShopCatalog
 import com.example.ui.components.Button3D
 import com.example.ui.components.Card3D
@@ -103,7 +101,7 @@ private fun difficultyBadgeColor(tier: DifficultyTier): Color = when (tier) {
 /**
  * Dedicated Worlds & 300 Levels screen — shown ONLY after pressing Play on HomeScreen!
  * Features per-world dynamic 3D cartoon backgrounds, 10-Level Milestone Chest tracker,
- * and a non-intrusive bottom AdMob Banner (hidden forever once ads are removed).
+ * with a milestone chest and a path of levels.
  */
 @Composable
 fun WorldPathScreen(
@@ -113,12 +111,11 @@ fun WorldPathScreen(
     highestUnlockedLevel: Int,
     milestoneTarget: Int,
     milestoneReady: Boolean,
-    topHudClearance: Dp = 70.dp,
     onBack: () -> Unit,
     onOpenLevel: (Int) -> Unit,
-    onOpenRemoveAds: () -> Unit,
     onOpenMilestoneChest: () -> Unit,
-    islandArtModifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    topHudClearance: Dp = 70.dp
 ) {
     BackHandler { onBack() }
 
@@ -132,26 +129,18 @@ fun WorldPathScreen(
     val worldLevels = remember(worldId) { SlidePuzzleLevels.levelsInWorld(worldId) }
     val worldPalette = worldIslandStyle(selectedWorld.id)
     val nextInWorld = worldLevels.firstOrNull { it.number !in levelsMap }
-        ?.number ?: selectedWorld.startLevel
+        ?.number ?: selectedWorld.endLevel
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = NightIndigoBg,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            if (!localProgress.settings.adsRemoved) {
-                AdMobWorldsBanner(
-                    strings = strings,
-                    onRemoveAdsClick = onOpenRemoveAds
-                )
-            }
-        }
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             WorldPathBackdrop(selectedWorld.id, Modifier.fillMaxSize())
 
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -178,7 +167,7 @@ fun WorldPathScreen(
                             language = language,
                             nextPlayableLevelInWorld = nextInWorld,
                             onEnterPortalLevel = onOpenLevel,
-                            artModifier = islandArtModifier
+                            artModifier = modifier
                         )
                     }
 
@@ -453,95 +442,11 @@ private fun WorldLevelTile3D(
             ) {
                 Icon3DCoin(modifier = Modifier.size(13.dp))
                 Text(
-                    text = "+$rewardCoins",
+                    text = "\u2066+$rewardCoins\u2069",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isUnlocked) RadiantGold else MutedLavender.copy(alpha = 0.45f),
                     fontWeight = FontWeight.Bold
                 )
-            }
-        }
-    }
-}
-
-/**
- * Non-intrusive AdMob Banner placement pinned at bottom of WorldsScreen only (never over gameplay).
- * Disappears permanently once adsRemoved == true.
- */
-@Composable
-private fun AdMobWorldsBanner(
-    strings: GameStrings,
-    onRemoveAdsClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .testTag("admob_worlds_banner"),
-        color = Color(0xF0100E2B),
-        border = BorderStroke(1.dp, SubtleOutline.copy(alpha = 0.65f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = RadiantGold.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, RadiantGold.copy(alpha = 0.6f))
-                ) {
-                    Text(
-                        text = "AD",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = RadiantGold,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                Column {
-                    Text(
-                        text = strings.bannerAdLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CrispWhite,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Text(
-                        text = AdMobUnitIds.BANNER_WORLDS.takeLast(14),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MutedLavender.copy(alpha = 0.65f),
-                        maxLines = 1
-                    )
-                }
-            }
-
-            Surface(
-                onClick = onRemoveAdsClick,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("banner_remove_ads_button"),
-                shape = RoundedCornerShape(12.dp),
-                color = EmeraldMint.copy(alpha = 0.20f),
-                border = BorderStroke(1.dp, EmeraldMint)
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = strings.bannerRemoveAdsChip,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = EmeraldMint,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
             }
         }
     }

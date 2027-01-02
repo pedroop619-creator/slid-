@@ -1,9 +1,17 @@
 package com.example.ui
 
-import android.net.Uri
+import androidx.core.net.toUri
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.example.ui.i18n.stringsFor
 import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,10 +52,10 @@ private val lessons = listOf(
     Lesson(0, "Guide the gold block to the green gate. Blocks can't pass through each other.",
         "أوصل القطعة الذهبية إلى البوابة الخضراء. لا يمكن للقطع المرور عبر بعضها."),
     Lesson(4000, "1. Vertical blocks move up or down. Drag the blue block down one space.",
-        "1. تتحرك القطع العمودية للأعلى أو للأسفل. اسحب القطعة الزرقاء خانة واحدة للأسفل."),
+        "1. تتحرك القطع العمودية إلى الأعلى أو الأسفل. اسحب القطعة الزرقاء خانة واحدة للأسفل."),
     Lesson(9000, "2. Drag the purple block up one space to clear the path.",
         "2. اسحب القطعة البنفسجية خانة واحدة للأعلى لتفتح الطريق."),
-    Lesson(14000, "Moves counts each slide once, even across several spaces. Par is the target. Best is your record.",
+    Lesson(14000, "Each slide counts as one move, even across several spaces. Par is the target. Best is your record.",
         "يُحسب كل سحب حركة واحدة مهما طالت المسافة. الهدف هنا 3 حركات، وأفضل نتيجة هي أقل عدد حققته."),
     Lesson(19000, "The stars show your current score. Here, 5 moves or fewer earn 3 stars, 6–9 earn 2, and 10 or more earn 1.",
         "توضح النجوم نتيجتك الحالية. هنا تحصل على 3 نجوم حتى 5 حركات، ونجمتين من 6 إلى 9، ونجمة واحدة من 10 حركات فأكثر."),
@@ -107,20 +115,48 @@ fun LevelTutorial(language: AppLanguage, onClose: () -> Unit) {
                     Text(if (arabic) "تخطَّ" else "Skip", color = Color.White)
                 }
             }
-            AndroidView(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                factory = { context ->
-                    VideoView(context).apply {
-                        setOnCompletionListener { onClose() }
-                        setOnErrorListener { _, _, _ ->
-                            onClose()
-                            true
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                BoxWithConstraints(
+                    Modifier.aspectRatio(540f / 480f)
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { context ->
+                            VideoView(context).apply {
+                                setOnCompletionListener { onClose() }
+                                setOnErrorListener { _, _, _ ->
+                                    onClose()
+                                    true
+                                }
+                                setVideoURI("android.resource://${context.packageName}/${R.raw.level_one}".toUri())
+                                video = this
+                            }
                         }
-                        setVideoURI(Uri.parse("android.resource://${context.packageName}/${R.raw.level_one}"))
-                        video = this
+                    )
+                    if (position in 14000 until 19000) {
+                        val strings = stringsFor(language)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            val metrics = listOf(
+                                0.23f to strings.movesLabel,
+                                0.58f to strings.parLabel,
+                                0.90f to strings.bestLabel
+                            )
+                            metrics.forEach { (center, label) ->
+                                Text(
+                                    text = label,
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                        .fillMaxWidth(0.19f)
+                                        .absoluteOffset(x = maxWidth * (center - 0.5f), y = maxHeight * 0.38f),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
-            )
+            }
             Text(
                 text = if (arabic) lesson.ar else lesson.en,
                 color = Color.White,

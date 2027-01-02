@@ -7,7 +7,6 @@ import com.example.ui.theme.BoardTheme
 import com.example.ui.theme.BoardThemes
 
 enum class ShopTab {
-    BUNDLES,
     ITEMS,
     THEMES
 }
@@ -18,6 +17,7 @@ enum class ShopItemId {
     HINTS_PACK_3,
     EXTRA_TIME_PACK_3,
     HEART_FULL,
+    FIVE_HEARTS,
     HINTS_PACK_10,
     UNLIMITED_HEARTS_15M
 }
@@ -38,7 +38,8 @@ data class ShopItem(
     val subtitleEn: String,
     val coinPrice: Int,
     val badgeAr: String? = null,
-    val badgeEn: String? = null
+    val badgeEn: String? = null,
+    val unlockWorld: Int = 1
 )
 
 data class UsdBundle(
@@ -74,6 +75,18 @@ data class WheelSegment(
     val labelEn: String
 )
 
+data class WheelStatus(
+    val startMillis: Long = 0L,
+    val secondsRemaining: Long = 0L,
+    val adAvailable: Boolean = false
+) {
+    val freeAvailable: Boolean get() = startMillis == 0L
+    val countdown: String get() = String.format(
+        java.util.Locale.US, "%02d:%02d:%02d",
+        secondsRemaining / 3600, secondsRemaining / 60 % 60, secondsRemaining % 60
+    )
+}
+
 data class HeartsRegenStatus(
     val hearts: Int,
     val maxHearts: Int = PlayerSettingsEntity.MAX_HEARTS,
@@ -87,7 +100,7 @@ data class HeartsRegenStatus(
 
 /**
  * Decoupled 300-level mathematical coin economy, USD ($0.99-$1.99) IAP bundles,
- * 50-500 coin shop items, x5 per-world 3D theme pricing, and retention rewards.
+ * World-gated coin items, star-based themes and retention rewards.
  */
 object ShopCatalog {
     const val AD_REWARD_COINS = 50
@@ -98,7 +111,7 @@ object ShopCatalog {
     const val MILESTONE_CHEST_COINS = 50
     const val MILESTONE_CHEST_HINTS = 1
     const val MILESTONE_CHEST_TIME = 1
-    const val MAX_DAILY_WHEEL_AD_SPINS = 2
+    const val WHEEL_WINDOW_MILLIS = 24L * 60 * 60 * 1000
     const val STARTER_OFFER_UNLOCK_LEVEL = 5
     const val MAX_DAILY_REPLAY_GRANTS = 15
     const val MAX_DAILY_REPLAY_COINS = 50
@@ -108,7 +121,7 @@ object ShopCatalog {
     const val STARTER_FLASH_PRICE_USD = "$0.99"
 
     /**
-     * Coin-purchasable Shop Items calibrated strictly from 50 to 500 coins.
+     * Coin-purchasable items, including a one-time capacity upgrade.
      */
     val items: List<ShopItem> = listOf(
         ShopItem(
@@ -127,7 +140,7 @@ object ShopCatalog {
             titleEn = "+1 Heart Refill",
             subtitleAr = "استعد قلباً فوراً لمواصلة اللعب دون انتظار",
             subtitleEn = "Restore 1 heart immediately without waiting",
-            coinPrice = 100
+            coinPrice = 140
         ),
         ShopItem(
             id = ShopItemId.HINTS_PACK_3,
@@ -147,11 +160,20 @@ object ShopCatalog {
         ),
         ShopItem(
             id = ShopItemId.HEART_FULL,
-            titleAr = "تعبئة كاملة للقلوب (3/3)",
-            titleEn = "Full Hearts Refill (3/3)",
+            titleAr = "تعبئة القلوب",
+            titleEn = "Full refill",
             subtitleAr = "استعد جميع القلوب فوراً",
             subtitleEn = "Restore all hearts instantly",
-            coinPrice = 350
+            coinPrice = 360
+        ),
+        ShopItem(
+            id = ShopItemId.FIVE_HEARTS,
+            titleAr = "5 قلوب دائمة",
+            titleEn = "Permanent 5 hearts",
+            subtitleAr = "ارفع الحد من 3 إلى 5 واشحن القلبين فورًا.",
+            subtitleEn = "Raise capacity from 3 to 5 and gain two hearts now.",
+            coinPrice = 1500,
+            unlockWorld = 5
         ),
         ShopItem(
             id = ShopItemId.HINTS_PACK_10,
@@ -160,6 +182,7 @@ object ShopCatalog {
             subtitleAr = "مصممة للمراحل الصعبة والأسطورية الـ 300",
             subtitleEn = "Built for hard & legendary waves",
             coinPrice = 400,
+            unlockWorld = 3,
             badgeAr = "الأكثر طلباً",
             badgeEn = "Popular"
         ),
@@ -170,10 +193,41 @@ object ShopCatalog {
             subtitleAr = "العب بحرية كاملة بلا خصم قلوب لمدة 15 دقيقة",
             subtitleEn = "Play nonstop with zero heart loss for 15 minutes",
             coinPrice = 500,
+            unlockWorld = 4,
             badgeAr = "لانهائي ∞",
             badgeEn = "Infinite ∞"
         )
     )
+
+    fun isAvailable(item: ShopItem, settings: PlayerSettingsEntity): Boolean {
+        val requiredLevel = (item.unlockWorld - 1) * SlidePuzzleLevels.LEVELS_PER_WORLD + 1
+        return settings.highestUnlockedLevel >= requiredLevel &&
+            (item.id != ShopItemId.FIVE_HEARTS || !settings.fiveHeartsUnlocked)
+    }
+
+    fun itemForHearts(item: ShopItem, hearts: Int, maxHearts: Int = PlayerSettingsEntity.MAX_HEARTS): ShopItem {
+        if (item.id != ShopItemId.HEART_FULL) return item
+        return when (maxHearts - hearts) {
+            1 -> items.first { it.id == ShopItemId.HEART_ONE }
+            2 -> item.copy(coinPrice = 260)
+            4 -> item.copy(coinPrice = 460)
+            5 -> item.copy(coinPrice = 560)
+            else -> item
+        }
+    }
+
+    fun wheelStatus(settings: PlayerSettingsEntity, nowMillis: Long): WheelStatus {
+        val stored = settings.wheelWindowStartMillis
+        // Older saves used the UTC day number instead of the first spin timestamp.
+        val start = if (stored in 1L..999_999L) stored * WHEEL_WINDOW_MILLIS else stored
+        val elapsed = (nowMillis - start).coerceAtLeast(0L)
+        if (start <= 0L || elapsed >= WHEEL_WINDOW_MILLIS) return WheelStatus()
+        return WheelStatus(
+            startMillis = start,
+            secondsRemaining = (WHEEL_WINDOW_MILLIS - elapsed + 999L) / 1000,
+            adAvailable = settings.dailyWheelAdSpinsUsed == 0
+        )
+    }
 
     /**
      * Real-money USD IAP bundles ($0.99 to $1.99) — decoupled BillingManager catalog.
@@ -253,23 +307,6 @@ object ShopCatalog {
         WheelSegment(WheelRewardType.COINS_150, "+150 عملة!", "+150 Coins!")
     )
 
-    /**
-     * 3D Theme pricing rule: cumulative world levels (30 per world) × 5.
-     * RoyalGem = 0, ArtisanWood = 150, NeonPulse = 300, Cyberpunk = 450, ArcticFrost = 600, VolcanicForge = 750.
-     */
-    fun themeCoinPrice(theme: BoardTheme): Int {
-        val worldMultiplier = when (theme.id) {
-            BoardThemes.RoyalGem.id -> 0
-            BoardThemes.ArtisanWood.id -> 1
-            BoardThemes.NeonPulse.id -> 2
-            BoardThemes.Cyberpunk2099.id -> 3
-            BoardThemes.ArcticFrost.id -> 4
-            BoardThemes.VolcanicForge.id -> 5
-            else -> 2
-        }
-        return worldMultiplier * SlidePuzzleLevels.LEVELS_PER_WORLD * 5
-    }
-
     fun isThemeUnlocked(theme: BoardTheme, totalStars: Int, purchasedIds: Set<String>): Boolean =
         theme.isUnlocked(totalStars) || purchasedIds.contains(theme.id)
 
@@ -326,14 +363,13 @@ object ShopCatalog {
     fun runEconomyAudit(): List<String> {
         val warnings = mutableListOf<String>()
         val baseTotal = SlidePuzzleLevels.levels.sumOf { computeBaseLevelCoins(it.difficulty, isFirstSolve = true) }
-        val totalPaidSkins = BoardThemes.all.sumOf { themeCoinPrice(it) }
         if (baseTotal != 2400) warnings.add("Base 300-level coin sum is $baseTotal (expected 2400).")
-        if (totalPaidSkins > baseTotal) warnings.add("Total skin coins ($totalPaidSkins) exceed base earnings ($baseTotal).")
+        if (BoardThemes.all.last().requiredStars > SlidePuzzleLevels.MAX_TOTAL_STARS) warnings.add("Unreachable theme.")
 
         val fullRefill = items.firstOrNull { it.id == ShopItemId.HEART_FULL }?.coinPrice ?: 0
         val unlimited15m = items.firstOrNull { it.id == ShopItemId.UNLIMITED_HEARTS_15M }?.coinPrice ?: 0
         if (unlimited15m <= fullRefill) warnings.add("15m unlimited hearts ($unlimited15m) must exceed full refill ($fullRefill).")
-        if (items.any { it.coinPrice !in 50..500 }) warnings.add("Coin shop contains item outside 50..500 range.")
+        if (items.any { it.coinPrice <= 0 }) warnings.add("Coin shop contains a non-positive price.")
         val removeAdsPrice = usdBundles.firstOrNull { it.id == UsdBundleId.REMOVE_ADS }?.priceUsd
         if (removeAdsPrice != REMOVE_ADS_PRICE_USD) {
             warnings.add("Remove Ads price ($removeAdsPrice) does not match unified $REMOVE_ADS_PRICE_USD.")

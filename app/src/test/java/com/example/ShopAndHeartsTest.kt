@@ -113,16 +113,13 @@ class ShopAndHeartsTest {
     }
 
     @Test
-    fun shopCoinPricesStrictlyWithin50To500AndUsdBundles099To199() {
+    fun shopPricesAndUsdBundles099To199() {
         assertTrue(ShopCatalog.items.isNotEmpty())
         ShopCatalog.items.forEach { item ->
-            assertTrue(
-                "Shop item ${item.id} price ${item.coinPrice} must be in 50..500",
-                item.coinPrice in 50..500
-            )
+            assertTrue(item.coinPrice > 0)
         }
         assertEquals(50, ShopCatalog.items.minOf { it.coinPrice })
-        assertEquals(500, ShopCatalog.items.maxOf { it.coinPrice })
+        assertEquals(1500, ShopCatalog.items.maxOf { it.coinPrice })
 
         val allUsdPrices = (ShopCatalog.usdBundles + ShopCatalog.starterFlashBundle).map {
             it.priceUsd.removePrefix("$").toDouble()
@@ -133,18 +130,28 @@ class ShopAndHeartsTest {
     }
 
     @Test
-    fun themesFollowCumulativeWorldLevelsTimesFivePricing() {
-        assertEquals(0, ShopCatalog.themeCoinPrice(BoardThemes.RoyalGem))
-        assertEquals(150, ShopCatalog.themeCoinPrice(BoardThemes.ArtisanWood))
-        assertEquals(300, ShopCatalog.themeCoinPrice(BoardThemes.NeonPulse))
-        assertEquals(450, ShopCatalog.themeCoinPrice(BoardThemes.Cyberpunk2099))
-        assertEquals(600, ShopCatalog.themeCoinPrice(BoardThemes.ArcticFrost))
-        assertEquals(750, ShopCatalog.themeCoinPrice(BoardThemes.VolcanicForge))
-
+    fun themesUseStarsAndKeepPreviouslyPurchasedSkins() {
         val neon = BoardThemes.NeonPulse
         assertFalse(ShopCatalog.isThemeUnlocked(neon, totalStars = 0, purchasedIds = emptySet()))
         assertTrue(ShopCatalog.isThemeUnlocked(neon, totalStars = neon.requiredStars, purchasedIds = emptySet()))
         assertTrue(ShopCatalog.isThemeUnlocked(neon, totalStars = 0, purchasedIds = setOf(neon.id)))
+    }
+
+    @Test
+    fun fiveHeartUpgradeRequiresWorldFiveAndIsPermanent() {
+        val upgrade = ShopCatalog.items.single { it.id == com.example.monetization.ShopItemId.FIVE_HEARTS }
+        val before = PlayerSettingsEntity(highestUnlockedLevel = 120, coins = 5000)
+        val available = before.copy(highestUnlockedLevel = 121)
+        assertFalse(ShopCatalog.isAvailable(upgrade, before))
+        assertTrue(ShopCatalog.isAvailable(upgrade, available))
+        val owned = available.copy(fiveHeartsUnlocked = true)
+        assertFalse(ShopCatalog.isAvailable(upgrade, owned))
+        assertEquals(5, owned.heartCapacity)
+        assertEquals(3, available.heartCapacity)
+        val full = ShopCatalog.items.single { it.id == com.example.monetization.ShopItemId.HEART_FULL }
+        assertEquals(560, ShopCatalog.itemForHearts(full, 0, 5).coinPrice)
+        assertEquals(260, ShopCatalog.itemForHearts(full, 3, 5).coinPrice)
+        assertEquals(140, ShopCatalog.itemForHearts(full, 4, 5).coinPrice)
     }
 
     @Test
@@ -219,18 +226,45 @@ class ShopAndHeartsTest {
     }
 
     @Test
+    fun wheelUsesOneFreeAndOneAdSpinInTheSame24HourWindow() {
+        val start = 1_800_000_000_000L + 23 * 3_600_000L
+        val saved = PlayerSettingsEntity(wheelWindowStartMillis = start)
+        val afterMidnight = ShopCatalog.wheelStatus(saved, start + 2 * 3_600_000L)
+        assertFalse(afterMidnight.freeAvailable)
+        assertTrue(afterMidnight.adAvailable)
+        val used = saved.copy(dailyWheelAdSpinsUsed = 1)
+        val lastSecond = ShopCatalog.wheelStatus(used, start + ShopCatalog.WHEEL_WINDOW_MILLIS - 1)
+        assertFalse(lastSecond.freeAvailable)
+        assertFalse(lastSecond.adAvailable)
+        assertEquals("00:00:01", lastSecond.countdown)
+        val reset = ShopCatalog.wheelStatus(used, start + ShopCatalog.WHEEL_WINDOW_MILLIS)
+        assertTrue(reset.freeAvailable)
+        assertFalse(reset.adAvailable)
+        assertFalse(ShopCatalog.wheelStatus(used, start - 1).freeAvailable)
+    }
+
+    @Test
+    fun oldWheelSavesAndPartialHeartRefillsUseCorrectLimits() {
+        val day = 20_000L
+        val legacy = PlayerSettingsEntity(wheelWindowStartMillis = day, dailyWheelAdSpinsUsed = 2)
+        val now = day * ShopCatalog.WHEEL_WINDOW_MILLIS + 1
+        assertFalse(ShopCatalog.wheelStatus(legacy, now).adAvailable)
+        assertFalse(ShopCatalog.wheelStatus(legacy, now).freeAvailable)
+        val full = ShopCatalog.items.first { it.id == com.example.monetization.ShopItemId.HEART_FULL }
+        assertEquals(140, ShopCatalog.itemForHearts(full, 2).coinPrice)
+        assertEquals(260, ShopCatalog.itemForHearts(full, 1).coinPrice)
+        assertEquals(360, ShopCatalog.itemForHearts(full, 0).coinPrice)
+    }
+
+    @Test
     fun unifiedRemoveAdsPricingAndPiggyCounterClamping() {
         assertEquals("$0.99", ShopCatalog.REMOVE_ADS_PRICE_USD)
         assertEquals("$0.99", ShopCatalog.PIGGY_BANK_PRICE_USD)
 
-        val ar = com.example.ui.i18n.stringsFor(com.example.ui.i18n.AppLanguage.ARABIC)
-        val en = com.example.ui.i18n.stringsFor(com.example.ui.i18n.AppLanguage.ENGLISH)
-        assertTrue(ar.bannerRemoveAdsChip.contains("$0.99"))
-        assertTrue(en.bannerRemoveAdsChip.contains("$0.99"))
-        assertTrue(ar.interstitialRemoveAdsCta.contains("$0.99"))
-        assertTrue(en.interstitialRemoveAdsCta.contains("$0.99"))
-        assertTrue(ar.piggyBankBreakButton.contains("$0.99"))
-        assertTrue(en.piggyBankBreakButton.contains("$0.99"))
+        val prices = ShopCatalog.items.associate { it.id to it.coinPrice }
+        val full = prices.getValue(com.example.monetization.ShopItemId.HEART_FULL)
+        val single = prices.getValue(com.example.monetization.ShopItemId.HEART_ONE)
+        assertTrue(full <= single * PlayerSettingsEntity.MAX_HEARTS)
 
         // Piggy bank counter always clamps to 0..400 and stays BiDi-safe
         assertEquals("\u2066400/400\u2069", com.example.ui.components.formatPiggyCounter(406))
