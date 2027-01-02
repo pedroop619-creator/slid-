@@ -203,18 +203,26 @@ fun DrawScope.drawSculpted3DBlock(
         }
     }
 
-    // 5. Sculpted Center Emblem (Hero Crystal Prism + Arrow or Tactile Grip Ridges)
+    // 5. Engraved hero chevron or tactile grip ridges
     val cx = topLeftX + deckW / 2f
     val cy = topLeftY + deckH / 2f
 
     if (isHero) {
-        drawHeroPrismEmblem(
+        val gemRadius = minOf(deckW, deckH) * 0.13f
+        val gemCenter = Offset(topLeftX + deckW * 0.30f, cy)
+        val cut = Path().apply {
+            moveTo(gemCenter.x, gemCenter.y - gemRadius)
+            lineTo(gemCenter.x + gemRadius, gemCenter.y)
+            lineTo(gemCenter.x, gemCenter.y + gemRadius)
+            lineTo(gemCenter.x - gemRadius, gemCenter.y)
+            close()
+        }
+        drawPath(cut, Brush.linearGradient(listOf(Color(0xFFAAFFD6), Color(0xFF00995A))))
+        drawPath(cut, palette.deepShadow, style = Stroke(width = 1.dp.toPx()))
+        drawHeroChevron(
             palette = palette,
-            texture = texture,
-            topLeftX = topLeftX,
-            deckW = deckW,
-            deckH = deckH,
-            cy = cy
+            center = Offset(topLeftX + deckW * 0.70f, cy),
+            scale = minOf(deckW, deckH)
         )
     } else if (texture == BlockTextureType.CRYSTAL_BEVEL || texture == BlockTextureType.WOOD_GRAIN) {
         drawEmbossedGripRidges(
@@ -646,105 +654,27 @@ private fun DrawScope.drawVolcanicMagmaTexture(
     )
 }
 
-private fun DrawScope.drawHeroPrismEmblem(
+private fun DrawScope.drawHeroChevron(
     palette: Block3DPalette,
-    texture: BlockTextureType,
-    topLeftX: Float,
-    deckW: Float,
-    deckH: Float,
-    cy: Float
+    center: Offset,
+    scale: Float
 ) {
-    val diamondR = (minOf(deckW, deckH) * 0.33f).coerceAtMost(18.dp.toPx())
-    val prismCenterX = topLeftX + deckW * 0.36f
-
-    // Radiant golden aura behind faceted hero gem
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color(0x99FFF8C4), Color.Transparent),
-            center = Offset(prismCenterX, cy),
-            radius = diamondR * 1.45f
-        ),
-        radius = diamondR * 1.45f,
-        center = Offset(prismCenterX, cy)
-    )
-
-    // 4-facet beveled diamond gem + crown table
-    val topFacet = Path().apply {
-        moveTo(prismCenterX, cy - diamondR)
-        lineTo(prismCenterX + diamondR * 0.92f, cy)
-        lineTo(prismCenterX, cy)
-        close()
-    }
-    val leftFacet = Path().apply {
-        moveTo(prismCenterX, cy - diamondR)
-        lineTo(prismCenterX - diamondR * 0.92f, cy)
-        lineTo(prismCenterX, cy)
-        close()
-    }
-    val bottomLeftFacet = Path().apply {
-        moveTo(prismCenterX - diamondR * 0.92f, cy)
-        lineTo(prismCenterX, cy + diamondR)
-        lineTo(prismCenterX, cy)
-        close()
-    }
-    val bottomRightFacet = Path().apply {
-        moveTo(prismCenterX + diamondR * 0.92f, cy)
-        lineTo(prismCenterX, cy + diamondR)
-        lineTo(prismCenterX, cy)
-        close()
-    }
-    val innerTable = Path().apply {
-        moveTo(prismCenterX, cy - diamondR * 0.45f)
-        lineTo(prismCenterX + diamondR * 0.42f, cy)
-        lineTo(prismCenterX, cy + diamondR * 0.45f)
-        lineTo(prismCenterX - diamondR * 0.42f, cy)
-        close()
+    val radius = (scale * 0.22f).coerceAtMost(9.dp.toPx())
+    val chevron = Path().apply {
+        moveTo(center.x - radius * 0.5f, center.y - radius)
+        lineTo(center.x + radius * 0.5f, center.y)
+        lineTo(center.x - radius * 0.5f, center.y + radius)
     }
 
-    drawPath(leftFacet, color = Color.White.copy(alpha = 0.92f))
-    drawPath(topFacet, color = palette.specularTop)
-    drawPath(bottomLeftFacet, color = palette.rightWall)
-    drawPath(bottomRightFacet, color = palette.bottomWall)
-    drawPath(innerTable, color = Color(0xFFFFFCE0).copy(alpha = 0.72f))
-
-    val gemOutline = Path().apply {
-        moveTo(prismCenterX, cy - diamondR)
-        lineTo(prismCenterX + diamondR * 0.92f, cy)
-        lineTo(prismCenterX, cy + diamondR)
-        lineTo(prismCenterX - diamondR * 0.92f, cy)
-        close()
-    }
-    drawPath(gemOutline, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = 1.2.dp.toPx()))
-
-    // Crisp 4-point star sparkle on top-left facet
-    val spX = prismCenterX - diamondR * 0.34f
-    val spY = cy - diamondR * 0.36f
-    val spR = (diamondR * 0.28f).coerceAtLeast(3.dp.toPx())
-    drawLine(Color.White, Offset(spX - spR, spY), Offset(spX + spR, spY), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
-    drawLine(Color.White, Offset(spX, spY - spR), Offset(spX, spY + spR), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
-
-    // Dual embossed exit directional chevron (> pointing to exit gate)
-    val arrowX = topLeftX + deckW * 0.74f
-    val chevSize = (minOf(deckW, deckH) * 0.21f).coerceAtMost(8.5.dp.toPx())
-    val chevPath = Path().apply {
-        moveTo(arrowX - chevSize * 0.45f, cy - chevSize)
-        lineTo(arrowX + chevSize * 0.65f, cy)
-        lineTo(arrowX - chevSize * 0.45f, cy + chevSize)
-    }
-    val chevronColor = if (texture == BlockTextureType.NEON_CIRCUIT) {
-        palette.deepShadow
-    } else {
-        palette.deepShadow.copy(alpha = 0.92f)
-    }
     drawPath(
-        path = chevPath,
-        color = Color.White.copy(alpha = 0.45f),
-        style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round)
+        path = chevron,
+        color = palette.specularTop.copy(alpha = 0.70f),
+        style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
     )
     drawPath(
-        path = chevPath,
-        color = chevronColor,
-        style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+        path = chevron,
+        color = palette.deepShadow,
+        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
     )
 }
 

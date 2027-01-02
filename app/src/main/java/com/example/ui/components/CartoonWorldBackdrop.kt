@@ -3,9 +3,15 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -166,6 +172,19 @@ fun CartoonWorldBackdrop(
     modifier: Modifier = Modifier,
     scrimAlpha: Float = 0.16f
 ) {
+    if (worldId == 1) {
+        Box(modifier = modifier) {
+            Image(
+                painter = painterResource(com.example.R.drawable.slide_twilight_vista),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(Modifier.fillMaxSize().background(Color(0xFF131133).copy(alpha = scrimAlpha)))
+        }
+        return
+    }
+
     val target = cartoonPaletteForWorld(worldId)
     val animSpec = tween<Color>(durationMillis = 480)
     val skyTop by animateColorAsState(target.skyTop, animSpec, label = "sky_top")

@@ -5,6 +5,7 @@ import java.util.ArrayDeque
 object SlidePuzzleEngine {
     const val GRID_SIZE = 6
     const val EXIT_ROW = 2
+    const val SECOND_EXIT_ROW = 3
     const val HERO_WIN_COL = GRID_SIZE - 2 // col 4 for length-2 hero block
 
     fun buildOccupancyGrid(
@@ -82,10 +83,11 @@ object SlidePuzzleEngine {
     }
 
     fun isSolved(blocks: List<PuzzleBlock>): Boolean {
-        val hero = blocks.firstOrNull { it.isHero } ?: return false
-        return hero.orientation == Orientation.HORIZONTAL &&
-            hero.row == EXIT_ROW &&
-            hero.col == HERO_WIN_COL
+        val heroes = blocks.filter { it.isHero }
+        return heroes.isNotEmpty() && heroes.all {
+            it.orientation == Orientation.HORIZONTAL && it.col == HERO_WIN_COL &&
+                (it.row == EXIT_ROW || it.row == SECOND_EXIT_ROW)
+        }
     }
 
     fun computeStars(moves: Int, parMoves: Int): Int {
@@ -100,11 +102,14 @@ object SlidePuzzleEngine {
 
     fun validateBoard(blocks: List<PuzzleBlock>): String? {
         val heroBlocks = blocks.filter { it.isHero }
-        if (heroBlocks.size != 1) return "Expected exactly 1 hero block, found ${heroBlocks.size}"
-        val hero = heroBlocks.first()
-        if (hero.orientation != Orientation.HORIZONTAL || hero.row != EXIT_ROW || hero.length != 2) {
-            return "Hero block must be horizontal length 2 on row $EXIT_ROW"
+        val rows = heroBlocks.map { it.row }.sorted()
+        if (rows != listOf(EXIT_ROW) && rows != listOf(EXIT_ROW, SECOND_EXIT_ROW)) {
+            return "Expected a gold block on row 3 and optionally one on row 4"
         }
+        if (heroBlocks.any { it.orientation != Orientation.HORIZONTAL || it.length != 2 }) {
+            return "Gold blocks must be horizontal and two cells long"
+        }
+        if (blocks.distinctBy { it.id }.size != blocks.size) return "Duplicate block IDs"
         val occupied = Array(GRID_SIZE) { BooleanArray(GRID_SIZE) }
         for (block in blocks) {
             if (block.length !in 2..3) return "Block ${block.id} has invalid length ${block.length}"
@@ -125,7 +130,7 @@ object SlidePuzzleEngine {
 
     /**
      * Exact Breadth-First Search solver that finds the shortest sequence of moves
-     * from any board configuration to hero.col == HERO_WIN_COL.
+     * from any board configuration to all gold blocks at their exits.
      * Returns the full list of optimal moves, or null if unsolvable.
      */
     fun solveOptimalPath(blocks: List<PuzzleBlock>, maxStates: Int = 100_000): List<PuzzleMove>? {
@@ -155,8 +160,8 @@ object SlidePuzzleEngine {
     ): List<PuzzleMove>? {
         if (isSolved(blocks)) return emptyList()
         val n = blocks.size
-        val heroIndex = blocks.indexOfFirst { it.isHero }
-        if (heroIndex < 0) return null
+        val heroIndices = blocks.indices.filter { blocks[it].isHero }
+        if (heroIndices.isEmpty()) return null
 
         val initialPos = ByteArray(n) { i ->
             val b = blocks[i]
@@ -207,9 +212,6 @@ object SlidePuzzleEngine {
                     nextPos[i] = np.toByte()
                     if (visited.add(encode(nextPos))) {
                         val nextNode = SearchNode(nextPos, current, i, p, np)
-                        if (i == heroIndex && np == HERO_WIN_COL) {
-                            return unwindPath(nextNode, blocks, isHoriz, fixedCoord)
-                        }
                         queue.add(nextNode)
                     }
                     np--
@@ -224,7 +226,7 @@ object SlidePuzzleEngine {
                     nextPos[i] = np.toByte()
                     if (visited.add(encode(nextPos))) {
                         val nextNode = SearchNode(nextPos, current, i, p, np)
-                        if (i == heroIndex && np == HERO_WIN_COL) {
+                        if (np == HERO_WIN_COL && blocks[i].isHero && heroIndices.all { nextPos[it].toInt() == HERO_WIN_COL }) {
                             return unwindPath(nextNode, blocks, isHoriz, fixedCoord)
                         }
                         queue.add(nextNode)

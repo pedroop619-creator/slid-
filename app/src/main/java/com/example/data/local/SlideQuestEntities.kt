@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -21,6 +22,7 @@ data class PlayerSettingsEntity(
     val selectedThemeId: String = "royal_gem",
     val coins: Int = STARTING_COINS,
     val hearts: Int = MAX_HEARTS,
+    val fiveHeartsUnlocked: Boolean = false,
     val lastHeartRegenMillis: Long = 0L,
     val bonusHints: Int = 1,
     val extraTimeBoosters: Int = 1,
@@ -33,7 +35,7 @@ data class PlayerSettingsEntity(
     val lastUnlimitedAdMillis: Long = 0L,
     val piggyBankCoins: Int = 0,
     val winStreak: Int = 0,
-    val lastDailyWheelDay: Long = 0L,
+    @ColumnInfo(name = "lastDailyWheelDay") val wheelWindowStartMillis: Long = 0L,
     val dailyWheelAdSpinsUsed: Int = 0,
     val lastClaimedMilestone: Int = 0,
     val starterOfferClaimed: Boolean = false,
@@ -43,13 +45,15 @@ data class PlayerSettingsEntity(
     val lastPiggyBreakMillis: Long = 0L,
     val updatedAtMillis: Long = System.currentTimeMillis()
 ) {
+    val heartCapacity: Int get() = if (fiveHeartsUnlocked) 5 else MAX_HEARTS
+
     fun purchasedThemesSet(): Set<String> =
         purchasedThemeIds.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     companion object {
         const val SINGLETON_ID = 1
         const val STARTING_COINS = 30
-        const val MAX_HEARTS = 5
+        const val MAX_HEARTS = 3
         const val HEART_REGEN_INTERVAL_MILLIS = 15L * 60L * 1000L // 15 minutes per heart
         const val PIGGY_BANK_CAPACITY = 400
         const val PIGGY_BREAK_COOLDOWN_MILLIS = 24L * 60L * 60L * 1000L // 24 hours between Piggy breaks

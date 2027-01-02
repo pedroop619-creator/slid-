@@ -6,6 +6,7 @@ import com.example.audio.MusicTrack
 import com.example.audio.SlideAudioEngine
 import com.example.audio.SoundEffect
 import com.example.data.SlideProgressRepository
+import com.example.data.PuzzleCheckpoint
 import com.example.data.local.LevelProgressEntity
 import com.example.data.local.PlayerSettingsEntity
 import com.example.engine.PuzzleBlock
@@ -13,19 +14,15 @@ import com.example.engine.PuzzleLevel
 import com.example.engine.PuzzleMove
 import com.example.engine.SlidePuzzleEngine
 import com.example.engine.SlidePuzzleLevels
+import com.example.monetization.AdMobManager
 import com.example.monetization.AdRewardType
 import com.example.monetization.HeartsRegenStatus
-import com.example.monetization.InterstitialAdUiState
 import com.example.monetization.InterstitialReason
-import com.example.monetization.LocalRewardedAdPreviewManager
-import com.example.monetization.RewardedAdManager
-import com.example.monetization.RewardedAdUiState
 import com.example.monetization.ShopCatalog
 import com.example.monetization.ShopItemId
 import com.example.monetization.ShopShortfallOffer
 import com.example.monetization.ShopTab
 import com.example.monetization.SmartAdOfferEngine
-import com.example.monetization.UsdBundleId
 import com.example.monetization.WheelSegment
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.theme.BoardTheme
@@ -61,8 +58,12 @@ sealed interface AppScreen {
         override val depth: Int = 1
     }
 
-    data class Game(val levelNumber: Int) : AppScreen {
+    data class WorldPath(val worldId: Int) : AppScreen {
         override val depth: Int = 2
+    }
+
+    data class Game(val levelNumber: Int) : AppScreen {
+        override val depth: Int = 3
     }
 }
 
@@ -91,14 +92,13 @@ data class ActivePuzzleState(
 
 data class ShopUiState(
     val isOpen: Boolean = false,
-    val activeTab: ShopTab = ShopTab.BUNDLES,
+    val activeTab: ShopTab = ShopTab.ITEMS,
     val feedbackMessageKey: ShopFeedback? = null,
     val shortfallOffer: ShopShortfallOffer? = null
 )
 
 enum class ShopFeedback {
     PURCHASE_SUCCESS,
-    BUNDLE_SUCCESS,
     NOT_ENOUGH_COINS,
     HEARTS_ALREADY_FULL
 }
@@ -119,8 +119,9 @@ data class MilestoneChestUiState(
 
 class SlideQuestViewModel(
     private val repository: SlideProgressRepository,
-    private val rewardedAdManager: RewardedAdManager = LocalRewardedAdPreviewManager(),
-    private val audioEngine: SlideAudioEngine = SlideAudioEngine()
+    private val checkpoint: PuzzleCheckpoint,
+    val ads: AdMobManager,
+    private val audioEngine: SlideAudioEngine
 ) : ViewModel() {
 
     private val _language = MutableStateFlow(AppLanguage.ARABIC)
@@ -135,12 +136,6 @@ class SlideQuestViewModel(
     private val _puzzleState = MutableStateFlow(ActivePuzzleState())
     val puzzleState: StateFlow<ActivePuzzleState> = _puzzleState.asStateFlow()
 
-    private val _rewardedAdState = MutableStateFlow(RewardedAdUiState())
-    val rewardedAdState: StateFlow<RewardedAdUiState> = _rewardedAdState.asStateFlow()
-
-    private val _interstitialAdState = MutableStateFlow(InterstitialAdUiState())
-    val interstitialAdState: StateFlow<InterstitialAdUiState> = _interstitialAdState.asStateFlow()
-
     private val _selectedTheme = MutableStateFlow(BoardThemes.RoyalGem)
     val selectedTheme: StateFlow<BoardTheme> = _selectedTheme.asStateFlow()
 
@@ -150,12 +145,7 @@ class SlideQuestViewModel(
     private val _showOutOfHeartsDialog = MutableStateFlow(false)
     val showOutOfHeartsDialog: StateFlow<Boolean> = _showOutOfHeartsDialog.asStateFlow()
 
-    private val _showPiggyBankDialog = MutableStateFlow(false)
-    val showPiggyBankDialog: StateFlow<Boolean> = _showPiggyBankDialog.asStateFlow()
-
-    private val _showStarterOfferDialog = MutableStateFlow(false)
-    val showStarterOfferDialog: StateFlow<Boolean> = _showStarterOfferDialog.asStateFlow()
-
+    private val wheelClock = MutableStateFlow(System.currentTimeMillis())
     private val _dailyWheelState = MutableStateFlow(DailyWheelUiState())
     val dailyWheelState: StateFlow<DailyWheelUiState> = _dailyWheelState.asStateFlow()
 
@@ -190,10 +180,12 @@ class SlideQuestViewModel(
     private var hasSyncedInitialSettings = false
     private val freeHintsUsedLevels = mutableSetOf<Int>()
     private var timerJob: Job? = null
-    private var adCountdownJob: Job? = null
-    private var interstitialJob: Job? = null
+    private var foreground = false
+    private val _adVisible = MutableStateFlow(false)
+    val adVisible = _adVisible.asStateFlow()
+    private val _adUnavailable = MutableStateFlow(false)
+    val adUnavailable = _adUnavailable.asStateFlow()
     private var pendingInterstitialReason: InterstitialReason? = null
-    private var pendingAfterInterstitialAction: (() -> Unit)? = null
 
     val localProgress: StateFlow<LocalProgressState> = combine(
         repository.observeSettings(),
@@ -223,7 +215,8 @@ class SlideQuestViewModel(
             storedHearts = settings.hearts,
             lastRegenMillis = settings.lastHeartRegenMillis,
             nowMillis = System.currentTimeMillis(),
-            unlimitedUntilMillis = settings.unlimitedHeartsUntilMillis
+            unlimitedUntilMillis = settings.unlimitedHeartsUntilMillis,
+            maxHearts = settings.heartCapacity
         )
         _heartsStatus.value = status
         LocalProgressState(
@@ -237,6 +230,10 @@ class SlideQuestViewModel(
         initialValue = LocalProgressState()
     )
 
+    val wheelStatus = combine(localProgress, wheelClock) { progress, now ->
+        ShopCatalog.wheelStatus(progress.settings, now)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ShopCatalog.wheelStatus(PlayerSettingsEntity(), wheelClock.value))
+
     init {
         startHeartRegenTicker()
         audioEngine.setTrack(MusicTrack.MENU)
@@ -248,11 +245,13 @@ class SlideQuestViewModel(
                 delay(1000L)
                 val settings = localProgress.value.settings
                 val now = System.currentTimeMillis()
+                wheelClock.value = now
                 val computed = ShopCatalog.computeHeartsStatus(
                     storedHearts = settings.hearts,
                     lastRegenMillis = settings.lastHeartRegenMillis,
                     nowMillis = now,
-                    unlimitedUntilMillis = settings.unlimitedHeartsUntilMillis
+                    unlimitedUntilMillis = settings.unlimitedHeartsUntilMillis,
+                    maxHearts = settings.heartCapacity
                 )
                 val prevHearts = _heartsStatus.value.hearts
                 _heartsStatus.value = computed
@@ -266,7 +265,13 @@ class SlideQuestViewModel(
         }
     }
 
+    fun setTutorialPlaying(playing: Boolean) {
+        audioEngine.setTutorialPlaying(playing)
+    }
+
     fun onAppForegroundChanged(inForeground: Boolean) {
+        foreground = inForeground
+        if (!inForeground && _screen.value is AppScreen.Game) checkpoint.save(_puzzleState.value)
         audioEngine.setAppInForeground(inForeground)
         if (inForeground) {
             viewModelScope.launch {
@@ -300,7 +305,7 @@ class SlideQuestViewModel(
     }
 
     // -------------------------------------------------------------------------
-    // 3-Screen Navigation (Home Lobby <-> Worlds & Levels <-> 3D Game)
+    // Home, world islands, world path, and puzzle navigation
     // -------------------------------------------------------------------------
 
     fun openWorlds() {
@@ -318,12 +323,42 @@ class SlideQuestViewModel(
         audioEngine.setTrack(MusicTrack.MENU)
     }
 
-    fun selectWorld(worldId: Int) {
+    fun openWorld(worldId: Int) {
+        if (_screen.value != AppScreen.Worlds) return
+        val world = SlidePuzzleLevels.unlockedWorlds(localProgress.value.levels.keys)
+            .firstOrNull { it.id == worldId } ?: return
         audioEngine.playSfx(SoundEffect.UI_CLICK)
-        _selectedWorldId.value = worldId.coerceIn(1, SlidePuzzleLevels.worlds.size)
+        _selectedWorldId.value = world.id
+        _screen.value = AppScreen.WorldPath(world.id)
+    }
+
+    fun backToWorldMap() {
+        audioEngine.playSfx(SoundEffect.NAV_BACK)
+        _screen.value = AppScreen.Worlds
+        audioEngine.setTrack(MusicTrack.MENU)
+    }
+
+    fun advanceAfterVictory() {
+        val game = _screen.value as? AppScreen.Game ?: return
+        val current = _puzzleState.value
+        if (!current.isSolved || !current.isRewardFinalized || game.levelNumber != current.level.number) return
+        val world = SlidePuzzleLevels.getWorld(current.level.worldId)
+        if (game.levelNumber < world.endLevel) {
+            openLevel(game.levelNumber + 1)
+        } else if (game.levelNumber < SlidePuzzleLevels.TOTAL_LEVELS) {
+            leavePuzzle(AppScreen.Worlds)
+        }
     }
 
     fun openLevel(levelNumber: Int) {
+        if (_adVisible.value || levelNumber !in 1..SlidePuzzleLevels.TOTAL_LEVELS) return
+        val level = SlidePuzzleLevels.getLevel(levelNumber)
+        val progress = localProgress.value
+        if (SlidePuzzleLevels.unlockedWorlds(progress.levels.keys).none { it.id == level.worldId }) return
+        val current = _puzzleState.value
+        val advancingFromCommittedWin = _screen.value == AppScreen.Game(levelNumber - 1) &&
+            current.isSolved && current.isRewardFinalized && current.level.worldId == level.worldId
+        if (levelNumber > highestUnlockedLevel(progress) && !advancingFromCommittedWin) return
         val currentHearts = _heartsStatus.value
         if (!currentHearts.isUnlimited && currentHearts.hearts <= 0) {
             audioEngine.playSfx(SoundEffect.TIME_UP)
@@ -335,22 +370,22 @@ class SlideQuestViewModel(
         val queuedReason = pendingInterstitialReason
         if (queuedReason != null && !localProgress.value.settings.adsRemoved) {
             pendingInterstitialReason = null
-            showInterstitialThen(queuedReason) { launchLevelInternal(levelNumber) }
+            showInterstitialThen() { launchLevelInternal(levelNumber) }
             return
         }
 
         launchLevelInternal(levelNumber)
     }
 
-    private fun launchLevelInternal(levelNumber: Int) {
+    private fun launchLevelInternal(levelNumber: Int, restart: Boolean = false) {
         stopTimer()
-        cancelAdFlow()
         _showOutOfHeartsDialog.value = false
         audioEngine.playSfx(SoundEffect.UI_CLICK)
 
         val level = SlidePuzzleLevels.getLevel(levelNumber)
         _selectedWorldId.value = level.worldId
-        _puzzleState.value = ActivePuzzleState(
+        val saved = if (restart) null else checkpoint.restore(level)
+        _puzzleState.value = saved ?: ActivePuzzleState(
             level = level,
             blocks = level.blocks,
             moves = 0,
@@ -373,6 +408,7 @@ class SlideQuestViewModel(
             isNewBest = false
         )
         _screen.value = AppScreen.Game(level.number)
+        checkpoint.save(_puzzleState.value)
         audioEngine.setTrack(MusicTrack.GAMEPLAY)
 
         if (level.isTimed) {
@@ -380,27 +416,31 @@ class SlideQuestViewModel(
         }
     }
 
-    fun exitToWorlds() {
+    fun exitToWorldPath() {
+        leavePuzzle(AppScreen.WorldPath(_puzzleState.value.level.worldId))
+    }
+
+    private fun leavePuzzle(destination: AppScreen) {
+        if (_adVisible.value) return
         val currentPuzzle = _puzzleState.value
         if (currentPuzzle.isTimeExpired && !currentPuzzle.streakProtected) {
             viewModelScope.launch { repository.resetWinStreak() }
         }
         stopTimer()
-        cancelAdFlow()
 
         val queuedReason = pendingInterstitialReason
         if (queuedReason != null && !localProgress.value.settings.adsRemoved) {
             pendingInterstitialReason = null
-            showInterstitialThen(queuedReason) {
+            showInterstitialThen() {
                 audioEngine.playSfx(SoundEffect.NAV_BACK)
-                _screen.value = AppScreen.Worlds
+                _screen.value = destination
                 audioEngine.setTrack(MusicTrack.MENU)
             }
             return
         }
 
         audioEngine.playSfx(SoundEffect.NAV_BACK)
-        _screen.value = AppScreen.Worlds
+        _screen.value = destination
         audioEngine.setTrack(MusicTrack.MENU)
     }
 
@@ -415,7 +455,7 @@ class SlideQuestViewModel(
                 delay(1000L)
                 val current = _puzzleState.value
                 if (current.isSolved || current.isTimeExpired) break
-                if (_rewardedAdState.value.isVisible || _shopState.value.isOpen || _interstitialAdState.value.isVisible) {
+                if (!foreground || _adVisible.value || _shopState.value.isOpen || _adUnavailable.value) {
                     continue
                 }
 
@@ -430,10 +470,12 @@ class SlideQuestViewModel(
                     )
                 }
                 if (nextLeft == 0) {
+                    checkpoint.clear()
                     audioEngine.playSfx(SoundEffect.TIME_UP)
                     repository.consumeHeart()
                     break
                 }
+                if (nextLeft % 5 == 0) checkpoint.save(_puzzleState.value)
             }
         }
     }
@@ -445,7 +487,7 @@ class SlideQuestViewModel(
 
     fun onBlockMoved(blockId: String, targetPos: Int) {
         val current = _puzzleState.value
-        if (current.isSolved || current.isTimeExpired) return
+        if (current.isSolved || current.isTimeExpired || _shopState.value.isOpen) return
 
         val (updatedBlocks, move) = SlidePuzzleEngine.moveBlock(current.blocks, blockId, targetPos)
         if (move == null) return
@@ -485,6 +527,7 @@ class SlideQuestViewModel(
             isNewBest = isNewBest
         )
 
+        checkpoint.save(_puzzleState.value)
         if (solved) {
             viewModelScope.launch {
                 val res = repository.recordLevelCompletion(
@@ -529,14 +572,16 @@ class SlideQuestViewModel(
             undoStack = current.undoStack.dropLast(1),
             activeHint = null
         )
+        checkpoint.save(_puzzleState.value)
     }
 
     fun restartLevel() {
         val current = _puzzleState.value
+        if (_adVisible.value || (!_heartsStatus.value.isUnlimited && _heartsStatus.value.hearts == 0)) return
         if (current.isTimeExpired && !current.streakProtected) {
             viewModelScope.launch { repository.resetWinStreak() }
         }
-        launchLevelInternal(current.level.number)
+        launchLevelInternal(current.level.number, restart = true)
     }
 
     fun onHintClicked() {
@@ -547,6 +592,7 @@ class SlideQuestViewModel(
             current.freeHintAvailable -> {
                 freeHintsUsedLevels.add(current.level.number)
                 _puzzleState.update { it.copy(freeHintAvailable = false) }
+                checkpoint.save(_puzzleState.value)
                 revealOptimalHint()
             }
 
@@ -554,13 +600,13 @@ class SlideQuestViewModel(
                 viewModelScope.launch {
                     if (repository.consumeBonusHint()) {
                         revealOptimalHint()
-                    } else if (rewardedAdManager.isRewardedAdReady()) {
+                    } else {
                         startRewardedAdFlow(AdRewardType.HINT)
                     }
                 }
             }
 
-            rewardedAdManager.isRewardedAdReady() -> {
+            else -> {
                 startRewardedAdFlow(AdRewardType.HINT)
             }
         }
@@ -585,6 +631,7 @@ class SlideQuestViewModel(
                         totalTimeSeconds = newTotal
                     )
                 }
+                checkpoint.save(_puzzleState.value)
             }
         }
     }
@@ -593,45 +640,23 @@ class SlideQuestViewModel(
     // AdMob Interstitial & Smart Rewarded Ad Flows
     // -------------------------------------------------------------------------
 
-    private fun showInterstitialThen(reason: InterstitialReason, onDone: () -> Unit) {
-        interstitialJob?.cancel()
-        pendingAfterInterstitialAction = onDone
-        val secs = rewardedAdManager.interstitialDurationSeconds.coerceAtLeast(2)
-        _interstitialAdState.value = InterstitialAdUiState(
-            isVisible = true,
-            reason = reason,
-            remainingSeconds = secs,
-            canDismiss = false
-        )
-        viewModelScope.launch { repository.recordInterstitialShown() }
-        interstitialJob = viewModelScope.launch {
-            var left = secs
-            while (left > 0) {
-                delay(1000L)
-                left--
-                _interstitialAdState.update {
-                    it.copy(remainingSeconds = left, canDismiss = left == 0)
-                }
+    private fun showInterstitialThen(onDone: () -> Unit) {
+        _adVisible.value = true
+        val started = ads.showInterstitial(
+            onShown = { viewModelScope.launch { repository.recordInterstitialShown() } },
+            onFinished = {
+                _adVisible.value = false
+                onDone()
             }
+        )
+        if (!started) {
+            _adVisible.value = false
+            onDone()
         }
     }
 
-    fun dismissInterstitial() {
-        if (!_interstitialAdState.value.canDismiss) return
-        interstitialJob?.cancel()
-        interstitialJob = null
-        _interstitialAdState.value = InterstitialAdUiState()
-        val action = pendingAfterInterstitialAction
-        pendingAfterInterstitialAction = null
-        action?.invoke()
-    }
-
-    fun openRemoveAdsFromInterstitial() {
-        interstitialJob?.cancel()
-        interstitialJob = null
-        _interstitialAdState.value = InterstitialAdUiState()
-        pendingAfterInterstitialAction = null
-        openShop(ShopTab.BUNDLES)
+    fun dismissAdUnavailable() {
+        _adUnavailable.value = false
     }
 
     fun isUnlimitedHeartsAdReadyNow(): Boolean =
@@ -645,108 +670,83 @@ class SlideQuestViewModel(
             _shopState.update { it.copy(feedbackMessageKey = ShopFeedback.HEARTS_ALREADY_FULL) }
             return
         }
-        if (rewardedAdManager.isRewardedAdReady()) {
-            _showOutOfHeartsDialog.value = false
-            val type = if (isUnlimitedHeartsAdReadyNow()) {
-                AdRewardType.UNLIMITED_HEARTS_10M
-            } else {
-                AdRewardType.HEART
-            }
-            startRewardedAdFlow(type)
-        }
+        val type = if (isUnlimitedHeartsAdReadyNow()) AdRewardType.UNLIMITED_HEARTS_10M else AdRewardType.HEART
+        startRewardedAdFlow(type)
     }
 
     fun watchAdForCoins() {
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.COINS, customAmount = ShopCatalog.AD_REWARD_COINS)
-        }
+        startRewardedAdFlow(AdRewardType.COINS, customAmount = ShopCatalog.AD_REWARD_COINS)
     }
 
     fun watchAdForShopHint() {
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.HINT)
-        }
+        startRewardedAdFlow(AdRewardType.SHOP_HINT)
     }
 
     fun watchAdToDoubleVictoryCoins() {
         val current = _puzzleState.value
         if (!current.isSolved || current.coinsDoubled || current.earnedCoins <= 0) return
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.DOUBLE_VICTORY_COINS, customAmount = current.earnedCoins)
-        }
+        startRewardedAdFlow(AdRewardType.DOUBLE_VICTORY_COINS, customAmount = current.earnedCoins)
     }
 
     fun watchAdForShopShortfall() {
         val offer = _shopState.value.shortfallOffer ?: return
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.SHOP_SHORTFALL_COINS, customAmount = offer.missingCoins)
-        }
+        startRewardedAdFlow(AdRewardType.SHOP_SHORTFALL_COINS, customAmount = offer.missingCoins)
     }
 
     fun watchAdForLossRescue() {
         if (!_puzzleState.value.isTimeExpired) return
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.LOSS_RESCUE_TWO_MOVES)
-        }
+        startRewardedAdFlow(AdRewardType.LOSS_RESCUE_TWO_MOVES)
     }
 
     fun watchAdForStreakShield() {
         if (!_puzzleState.value.isTimeExpired || _puzzleState.value.streakProtected) return
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.STREAK_SHIELD)
-        }
+        startRewardedAdFlow(AdRewardType.STREAK_SHIELD)
     }
 
     fun watchAdForWheelSpin() {
-        if (dailyWheelAdSpinsRemaining() <= 0 || _dailyWheelState.value.isSpinning) return
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.DAILY_WHEEL_SPIN)
-        }
+        val status = ShopCatalog.wheelStatus(localProgress.value.settings, System.currentTimeMillis())
+        if (!status.adAvailable || _dailyWheelState.value.isSpinning) return
+        startRewardedAdFlow(AdRewardType.DAILY_WHEEL_SPIN, wheelWindowStart = status.startMillis)
     }
 
     fun watchAdToDoubleMilestoneChest() {
         val chest = _milestoneChestState.value
         if (!chest.isOpen || chest.claimedDoubled != null) return
-        if (rewardedAdManager.isRewardedAdReady()) {
-            startRewardedAdFlow(AdRewardType.MILESTONE_CHEST_DOUBLE)
+        startRewardedAdFlow(AdRewardType.MILESTONE_CHEST_DOUBLE)
+    }
+
+    private fun startRewardedAdFlow(
+        rewardType: AdRewardType,
+        customAmount: Int = 0,
+        wheelWindowStart: Long = 0L
+    ) {
+        if (_adVisible.value) return
+        _adVisible.value = true
+        val started = ads.showRewarded(
+            onEarned = {
+                if (rewardType == AdRewardType.DAILY_WHEEL_SPIN) {
+                    executeDailyWheelSpin(usedAd = true, windowStart = wheelWindowStart)
+                } else {
+                    grantAdReward(rewardType, customAmount)
+                }
+            },
+            onFinished = { _adVisible.value = false }
+        )
+        if (!started) {
+            _adVisible.value = false
+            _adUnavailable.value = true
         }
     }
 
-    private fun startRewardedAdFlow(rewardType: AdRewardType, customAmount: Int = 0) {
-        cancelAdFlow()
-        audioEngine.playSfx(SoundEffect.UI_CLICK)
-        val duration = rewardedAdManager.rewardDurationSeconds.coerceAtLeast(3)
-        _rewardedAdState.value = RewardedAdUiState(
-            isVisible = true,
-            rewardType = rewardType,
-            customRewardAmount = customAmount,
-            remainingSeconds = duration,
-            totalSeconds = duration,
-            canClaimReward = false
-        )
-        adCountdownJob = viewModelScope.launch {
-            var left = duration
-            while (left > 0) {
-                delay(1000L)
-                left--
-                _rewardedAdState.update {
-                    it.copy(
-                        remainingSeconds = left,
-                        canClaimReward = left == 0
-                    )
+    private fun grantAdReward(rewardType: AdRewardType, customAmount: Int) {
+        _showOutOfHeartsDialog.value = false
+        when (rewardType) {
+            AdRewardType.SHOP_HINT -> {
+                viewModelScope.launch {
+                    repository.grantBonusHints(1)
+                    _shopState.update { it.copy(feedbackMessageKey = ShopFeedback.PURCHASE_SUCCESS) }
                 }
             }
-        }
-    }
-
-    fun claimRewardedAdReward() {
-        val state = _rewardedAdState.value
-        if (!state.canClaimReward) return
-        val rewardType = state.rewardType
-        val customAmount = state.customRewardAmount
-        cancelAdFlow()
-
-        when (rewardType) {
             AdRewardType.HINT -> {
                 if (_screen.value is AppScreen.Game) {
                     revealOptimalHint()
@@ -823,9 +823,7 @@ class SlideQuestViewModel(
                 }
             }
 
-            AdRewardType.DAILY_WHEEL_SPIN -> {
-                executeDailyWheelSpin(usedAd = true)
-            }
+            AdRewardType.DAILY_WHEEL_SPIN -> Unit
 
             AdRewardType.MILESTONE_CHEST_DOUBLE -> {
                 claimMilestoneChestInternal(doubled = true)
@@ -878,17 +876,6 @@ class SlideQuestViewModel(
         }
     }
 
-    fun dismissRewardedAd() {
-        audioEngine.playSfx(SoundEffect.NAV_BACK)
-        cancelAdFlow()
-    }
-
-    private fun cancelAdFlow() {
-        adCountdownJob?.cancel()
-        adCountdownJob = null
-        _rewardedAdState.value = RewardedAdUiState()
-    }
-
     private fun revealOptimalHint() {
         val current = _puzzleState.value
         if (current.isSolved || current.isTimeExpired) return
@@ -913,10 +900,10 @@ class SlideQuestViewModel(
     }
 
     // -------------------------------------------------------------------------
-    // Shop, USD Bundles ($0.99-$1.99), Piggy Bank, Daily Wheel & Milestone Chest
+    // Coin shop, daily wheel and milestone chest
     // -------------------------------------------------------------------------
 
-    fun openShop(tab: ShopTab = ShopTab.BUNDLES) {
+    fun openShop(tab: ShopTab = ShopTab.ITEMS) {
         audioEngine.playSfx(SoundEffect.UI_CLICK)
         _showOutOfHeartsDialog.value = false
         _shopState.value = ShopUiState(isOpen = true, activeTab = tab)
@@ -937,33 +924,10 @@ class SlideQuestViewModel(
         _showOutOfHeartsDialog.value = false
     }
 
-    fun openPiggyBank() {
-        audioEngine.playSfx(SoundEffect.UI_CLICK)
-        _showPiggyBankDialog.value = true
-    }
-
-    fun closePiggyBank() {
-        audioEngine.playSfx(SoundEffect.NAV_BACK)
-        _showPiggyBankDialog.value = false
-    }
-
-    fun openStarterOffer() {
-        audioEngine.playSfx(SoundEffect.UI_CLICK)
-        _showStarterOfferDialog.value = true
-    }
-
-    fun closeStarterOffer() {
-        audioEngine.playSfx(SoundEffect.NAV_BACK)
-        _showStarterOfferDialog.value = false
-    }
-
-    fun isStarterOfferAvailable(progress: LocalProgressState): Boolean {
-        val completed = progress.levels.size
-        return completed >= ShopCatalog.STARTER_OFFER_UNLOCK_LEVEL && !progress.settings.starterOfferClaimed
-    }
-
     fun purchaseShopItem(itemId: ShopItemId) {
-        val item = ShopCatalog.items.firstOrNull { it.id == itemId } ?: return
+        val catalogItem = ShopCatalog.items.firstOrNull { it.id == itemId } ?: return
+        if (!ShopCatalog.isAvailable(catalogItem, localProgress.value.settings)) return
+        val item = ShopCatalog.itemForHearts(catalogItem, _heartsStatus.value.hearts, _heartsStatus.value.maxHearts)
         val needsHeartRoom = itemId == ShopItemId.HEART_SPEEDUP_5M ||
             itemId == ShopItemId.HEART_ONE ||
             itemId == ShopItemId.HEART_FULL
@@ -994,6 +958,7 @@ class SlideQuestViewModel(
                     ShopItemId.HEART_SPEEDUP_5M,
                     ShopItemId.HEART_ONE,
                     ShopItemId.HEART_FULL,
+                    ShopItemId.FIVE_HEARTS,
                     ShopItemId.UNLIMITED_HEARTS_15M -> SoundEffect.HEART_REFILL
                     else -> SoundEffect.COIN_REWARD
                 }
@@ -1005,81 +970,16 @@ class SlideQuestViewModel(
         }
     }
 
-    fun purchaseUsdBundle(bundleId: UsdBundleId) {
-        viewModelScope.launch {
-            val payout = repository.purchaseUsdBundle(bundleId)
-            if (payout > 0 || bundleId == UsdBundleId.REMOVE_ADS) {
-                pendingInterstitialReason = null
-                if (bundleId == UsdBundleId.PIGGY_BANK) {
-                    audioEngine.playSfx(SoundEffect.PIGGY_BREAK)
-                    _showPiggyBankDialog.value = false
-                } else {
-                    audioEngine.playSfx(SoundEffect.CHEST_OPEN)
-                    if (bundleId == UsdBundleId.STARTER_FLASH) {
-                        _showStarterOfferDialog.value = false
-                    }
-                }
-                _shopState.update {
-                    it.copy(feedbackMessageKey = ShopFeedback.BUNDLE_SUCCESS, shortfallOffer = null)
-                }
-            }
-        }
-    }
-
-    fun selectOrPurchaseTheme(theme: BoardTheme) {
+    fun selectTheme(theme: BoardTheme) {
         val progress = localProgress.value
         val totalStars = progress.levels.values.sumOf { it.stars }
-        val purchasedIds = progress.settings.purchasedThemesSet()
-
-        if (ShopCatalog.isThemeUnlocked(theme, totalStars, purchasedIds)) {
-            hasSyncedInitialSettings = true
-            _selectedTheme.value = theme
-            audioEngine.playSfx(SoundEffect.UI_CLICK)
-            viewModelScope.launch {
-                repository.updateSelectedTheme(theme.id)
-            }
-            return
-        }
-
-        val price = ShopCatalog.themeCoinPrice(theme)
-        val currentCoins = progress.settings.coins
-        if (currentCoins < price) {
-            val missing = SmartAdOfferEngine.computeShortfallAdCoins(currentCoins, price)
-            audioEngine.playSfx(SoundEffect.TIME_UP)
-            _shopState.update {
-                it.copy(
-                    feedbackMessageKey = ShopFeedback.NOT_ENOUGH_COINS,
-                    shortfallOffer = missing?.let { m ->
-                        ShopShortfallOffer(theme.nameAr, theme.nameEn, m)
-                    }
-                )
-            }
-            return
-        }
-
-        viewModelScope.launch {
-            if (repository.purchaseThemeWithCoins(theme)) {
-                hasSyncedInitialSettings = true
-                _selectedTheme.value = theme
-                audioEngine.playSfx(SoundEffect.COIN_REWARD)
-                _shopState.update {
-                    it.copy(feedbackMessageKey = ShopFeedback.PURCHASE_SUCCESS, shortfallOffer = null)
-                }
-            }
-        }
+        if (!ShopCatalog.isThemeUnlocked(theme, totalStars, progress.settings.purchasedThemesSet())) return
+        _selectedTheme.value = theme
+        audioEngine.playSfx(SoundEffect.UI_CLICK)
+        viewModelScope.launch { repository.updateSelectedTheme(theme.id) }
     }
 
     // Daily 3D Lucky Wheel
-    private fun currentUtcDayEpoch(): Long = System.currentTimeMillis() / (24L * 60L * 60L * 1000L)
-
-    fun isDailyFreeSpinAvailable(settings: PlayerSettingsEntity = localProgress.value.settings): Boolean =
-        settings.lastDailyWheelDay != currentUtcDayEpoch()
-
-    fun dailyWheelAdSpinsRemaining(settings: PlayerSettingsEntity = localProgress.value.settings): Int {
-        val used = if (settings.lastDailyWheelDay == currentUtcDayEpoch()) settings.dailyWheelAdSpinsUsed else 0
-        return (ShopCatalog.MAX_DAILY_WHEEL_AD_SPINS - used).coerceAtLeast(0)
-    }
-
     fun openDailyWheel() {
         audioEngine.playSfx(SoundEffect.UI_CLICK)
         _dailyWheelState.update { it.copy(isOpen = true, lastWonSegment = null) }
@@ -1092,11 +992,12 @@ class SlideQuestViewModel(
     }
 
     fun spinDailyWheelFree() {
-        if (!isDailyFreeSpinAvailable() || _dailyWheelState.value.isSpinning) return
+        if (!wheelStatus.value.freeAvailable || _dailyWheelState.value.isSpinning) return
         executeDailyWheelSpin(usedAd = false)
     }
 
-    private fun executeDailyWheelSpin(usedAd: Boolean) {
+    private fun executeDailyWheelSpin(usedAd: Boolean, windowStart: Long = 0L) {
+        if (_dailyWheelState.value.isSpinning) return
         val segments = ShopCatalog.dailyWheelSegments
         val targetIdx = Random.nextInt(segments.size)
         val won = segments[targetIdx]
@@ -1111,12 +1012,16 @@ class SlideQuestViewModel(
             )
         }
         viewModelScope.launch {
-            delay(1850L)
-            repository.applyDailyWheelSpin(
+            val granted = repository.applyDailyWheelSpin(
                 reward = won.reward,
                 usedAd = usedAd,
-                dayEpoch = currentUtcDayEpoch()
+                expectedWindowStart = windowStart
             )
+            if (!granted) {
+                _dailyWheelState.update { it.copy(isSpinning = false) }
+                return@launch
+            }
+            delay(1850L)
             audioEngine.playSfx(SoundEffect.CHEST_OPEN)
             _dailyWheelState.update {
                 it.copy(isSpinning = false, lastWonSegment = won)
@@ -1182,14 +1087,13 @@ class SlideQuestViewModel(
     fun highestUnlockedLevel(progress: LocalProgressState): Int {
         val fromSettings = progress.settings.highestUnlockedLevel
         val fromCompleted = (progress.levels.keys.maxOrNull() ?: 0) + 1
-        return maxOf(1, fromSettings, fromCompleted).coerceAtMost(SlidePuzzleLevels.TOTAL_LEVELS)
+        val lastOpenLevel = SlidePuzzleLevels.unlockedWorlds(progress.levels.keys).last().endLevel
+        return maxOf(1, fromSettings, fromCompleted).coerceAtMost(lastOpenLevel)
     }
 
     override fun onCleared() {
         super.onCleared()
         stopTimer()
-        cancelAdFlow()
-        interstitialJob?.cancel()
         audioEngine.release()
     }
 

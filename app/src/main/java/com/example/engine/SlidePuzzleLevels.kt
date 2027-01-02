@@ -7,6 +7,7 @@ object SlidePuzzleLevels {
     const val TOTAL_LEVELS = 300
     const val LEVELS_PER_WORLD = 30
     const val MAX_TOTAL_STARS = TOTAL_LEVELS * 3
+    const val DOUBLE_GATE_START = 4 * LEVELS_PER_WORLD + 1
     private const val ASSET_FILE_NAME = "slide_levels_300.txt"
 
     val worlds: List<PuzzleWorld> = listOf(
@@ -190,13 +191,17 @@ object SlidePuzzleLevels {
             require(isHoriz || isVert) { "Block '$ch' is not straight: $cells" }
             val length = if (isHoriz) maxC - minC + 1 else maxR - minR + 1
             require(length == cells.size) { "Block '$ch' is not contiguous: $cells" }
-            val style = if (ch == 'X') {
+            val style = if (ch == 'X' || ch == 'Y') {
                 BlockStyle.HERO
             } else {
                 paletteStyles[styleIndex++ % paletteStyles.size]
             }
             PuzzleBlock(
-                id = if (ch == 'X') "HERO" else ch.toString(),
+                id = when (ch) {
+                    'X' -> "HERO"
+                    'Y' -> "HERO_2"
+                    else -> ch.toString()
+                },
                 row = minR,
                 col = minC,
                 length = length,
@@ -212,7 +217,7 @@ object SlidePuzzleLevels {
         difficulty = DifficultyTier.EASY,
         parMoves = 3,
         timeLimitSeconds = null,
-        blocksProvider = { parseCompactGrid("..A.....A...XXA.....BB..............") }
+        blocksProvider = { parseCompactGrid("..KF..GGKFC.AXXDC.AHHDJJ......EEIIBB") }
     )
 
     fun getLevel(number: Int): PuzzleLevel =
@@ -220,6 +225,13 @@ object SlidePuzzleLevels {
 
     fun getWorld(worldId: Int): PuzzleWorld =
         worlds.firstOrNull { it.id == worldId } ?: worlds.first()
+
+    fun unlockedWorlds(completedLevels: Set<Int>): List<PuzzleWorld> {
+        val firstUnfinishedLevel = (1..TOTAL_LEVELS).firstOrNull { it !in completedLevels }
+        return if (firstUnfinishedLevel == null) worlds else worlds.takeWhile {
+            it.startLevel <= firstUnfinishedLevel
+        }
+    }
 
     fun levelsInWorld(worldId: Int): List<PuzzleLevel> {
         val world = getWorld(worldId)
